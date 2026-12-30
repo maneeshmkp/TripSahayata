@@ -16,6 +16,12 @@ import {
 } from "../constants/plans.js"
 import { writeAudit, AuditActions } from "./auditService.js"
 import { runWithTenantContext } from "../utils/tenantScope.js"
+import { hotGetOrLoad } from "./hotCache.js"
+
+function loadTenant(id) {
+  if (!id) return null
+  return hotGetOrLoad(`tenant:${id}`, 30_000, () => Tenant.findById(id))
+}
 
 function slugify(input) {
   return String(input || "org")
@@ -75,7 +81,7 @@ export async function createPersonalTenantForUser(user) {
  */
 export async function ensureUserTenant(user) {
   if (user.tenantId) {
-    const t = await Tenant.findById(user.tenantId)
+    const t = await loadTenant(user.tenantId)
     if (t) return t
   }
   const tenant = await createPersonalTenantForUser(user)
@@ -84,28 +90,31 @@ export async function ensureUserTenant(user) {
 }
 
 async function backfillUserTenantData(userId, tenantId) {
-  await Promise.all([
-    Itinerary.updateMany(
-      { ownerId: userId, $or: [{ tenantId: null }, { tenantId: { $exists: false } }] },
-      { $set: { tenantId } },
-    ),
-    Booking.updateMany(
-      { userId, $or: [{ tenantId: null }, { tenantId: { $exists: false } }] },
-      { $set: { tenantId } },
-    ),
-    TripExpense.updateMany(
-      { userId, $or: [{ tenantId: null }, { tenantId: { $exists: false } }] },
-      { $set: { tenantId } },
-    ),
-    TravelDocument.updateMany(
-      { userId, $or: [{ tenantId: null }, { tenantId: { $exists: false } }] },
-      { $set: { tenantId } },
-    ),
-    Notification.updateMany(
-      { user: userId, $or: [{ tenantId: null }, { tenantId: { $exists: false } }] },
-      { $set: { tenantId } },
-    ),
-  ])
+  // Bypass tenant plugin so null-tenant rows can be matched and repaired.
+  await runWithTenantContext({ bypass: true }, async () => {
+    await Promise.all([
+      Itinerary.updateMany(
+        { ownerId: userId, $or: [{ tenantId: null }, { tenantId: { $exists: false } }] },
+        { $set: { tenantId } },
+      ),
+      Booking.updateMany(
+        { userId, $or: [{ tenantId: null }, { tenantId: { $exists: false } }] },
+        { $set: { tenantId } },
+      ),
+      TripExpense.updateMany(
+        { userId, $or: [{ tenantId: null }, { tenantId: { $exists: false } }] },
+        { $set: { tenantId } },
+      ),
+      TravelDocument.updateMany(
+        { userId, $or: [{ tenantId: null }, { tenantId: { $exists: false } }] },
+        { $set: { tenantId } },
+      ),
+      Notification.updateMany(
+        { user: userId, $or: [{ tenantId: null }, { tenantId: { $exists: false } }] },
+        { $set: { tenantId } },
+      ),
+    ])
+  })
 }
 
 export async function resolveTenantFromRequest(req) {
@@ -115,7 +124,7 @@ export async function resolveTenantFromRequest(req) {
 
   // 1) Explicit header (members switching / API clients)
   if (headerId && mongoose.isValidObjectId(headerId)) {
-    const t = await Tenant.findById(headerId)
+    const t = await loadTenant(headerId)
     if (t && t.status !== TENANT_STATUSES.SUSPENDED) return t
   }
 
@@ -127,7 +136,7 @@ export async function resolveTenantFromRequest(req) {
 
   // 3) Authenticated user's tenant
   if (req.user?.tenantId) {
-    const t = await Tenant.findById(req.user.tenantId)
+    const t = await loadTenant(req.user.tenantId)
     if (t) return t
   }
 
@@ -163,11 +172,37 @@ export async function refreshTenantUsage(tenantId) {
   })
 }
 
+const pendingApiRequests = new Map()
+let apiUsageTimer = null
+
+function flushApiUsage() {
+  apiUsageTimer = null
+  const batch = [...pendingApiRequests.entries()]
+  pendingApiRequests.clear()
+  for (const [tenantId, count] of batch) {
+    Tenant.updateOne(
+      { _id: tenantId },
+      { $inc: { "usage.apiRequests": count }, $set: { "usage.updatedAt": new Date() } },
+    ).catch(() => {})
+  }
+}
+
 export async function incrementTenantUsage(tenantId, fields = {}) {
   if (!tenantId) return
   const inc = {}
+  let apiRequests = 0
   for (const [k, v] of Object.entries(fields)) {
-    if (typeof v === "number" && v !== 0) inc[`usage.${k}`] = v
+    if (typeof v !== "number" || v === 0) continue
+    if (k === "apiRequests") apiRequests += v
+    else inc[`usage.${k}`] = v
+  }
+  if (apiRequests) {
+    const key = String(tenantId)
+    pendingApiRequests.set(key, (pendingApiRequests.get(key) || 0) + apiRequests)
+    if (!apiUsageTimer) {
+      apiUsageTimer = setTimeout(flushApiUsage, 60_000)
+      if (typeof apiUsageTimer.unref === "function") apiUsageTimer.unref()
+    }
   }
   if (!Object.keys(inc).length) return
   await Tenant.updateOne({ _id: tenantId }, { $inc: inc, $set: { "usage.updatedAt": new Date() } })

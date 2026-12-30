@@ -1,11 +1,20 @@
 import Blog from "../models/Blog.js"
+import { coverForDisplay } from "../services/destinationImageTrust.js"
 
 function escapeRegex(string) {
   return string.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 }
 
+function withEditorialCover(blog) {
+  blog.coverImage = coverForDisplay(
+    { destination: blog.destination, title: blog.title, tags: blog.tags },
+    blog.coverImage,
+  )
+  return blog
+}
+
 function formatBlogListItem(doc) {
-  const b = doc.toObject ? doc.toObject() : doc
+  const b = withEditorialCover(doc.toObject ? doc.toObject() : { ...doc })
   return {
     _id: b._id,
     title: b.title,
@@ -82,7 +91,7 @@ export const getBlogBySlug = async (req, res, next) => {
 
     res.status(200).json({
       success: true,
-      data: blog,
+      data: withEditorialCover(blog.toObject()),
     })
   } catch (error) {
     next(error)

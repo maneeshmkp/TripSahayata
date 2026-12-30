@@ -18,7 +18,7 @@ export default function NotificationBell() {
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="relative flex h-9 w-9 items-center justify-center rounded-lg border border-border/60 bg-background text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors"
+        className="relative flex h-11 w-11 items-center justify-center rounded-lg border border-border/60 bg-background text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
         aria-label={`Notifications${unreadCount ? `, ${unreadCount} unread` : ""}`}
         title={socketConnected ? "Live updates on" : "Connecting…"}
       >

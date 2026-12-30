@@ -22,6 +22,7 @@ import {
   PERMISSIONS,
 } from "../constants/rbac.js"
 import { AuditActions, writeAudit } from "../services/auditService.js"
+import { hotDel } from "../services/hotCache.js"
 
 function publicUser(u) {
   const role = effectiveRoleForUser(u)
@@ -135,6 +136,7 @@ export async function updateUser(req, res) {
     }
     user.updatedBy = req.user._id
     await user.save()
+    hotDel(`user:${user._id}`)
 
     await writeAudit({
       action: AuditActions.USER_UPDATE,
@@ -189,6 +191,7 @@ export async function changeUserRole(req, res) {
     }
     user.updatedBy = req.user._id
     await user.save()
+    hotDel(`user:${user._id}`)
 
     await writeAudit({
       action: AuditActions.ROLE_CHANGE,
@@ -231,6 +234,7 @@ export async function suspendUser(req, res) {
     user.status = "suspended"
     user.updatedBy = req.user._id
     await user.save()
+    hotDel(`user:${user._id}`)
     await writeAudit({
       action: AuditActions.USER_SUSPEND,
       actor: req.user,
@@ -252,6 +256,7 @@ export async function activateUser(req, res) {
     user.status = "active"
     user.updatedBy = req.user._id
     await user.save()
+    hotDel(`user:${user._id}`)
     await writeAudit({
       action: AuditActions.USER_ACTIVATE,
       actor: req.user,
@@ -526,6 +531,8 @@ export async function getApiKeysMeta(req, res) {
     data: {
       keys: [
         mask("OPENAI_API_KEY"),
+        mask("GEMINI_API_KEY"),
+        mask("XAI_API_KEY"),
         mask("AWS_ACCESS_KEY_ID"),
         mask("JWT_SECRET"),
         mask("REDIS_URL"),

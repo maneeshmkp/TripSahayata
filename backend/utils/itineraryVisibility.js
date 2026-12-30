@@ -7,6 +7,8 @@
  * tenant / owned / collaborated trips — not other users' private or E2E rows.
  */
 import mongoose from "mongoose"
+import Itinerary from "../models/Itinerary.js"
+import { canEditItinerary } from "./itineraryAccess.js"
 import { getTenantContext, runWithTenantContext } from "./tenantScope.js"
 
 /**
@@ -39,9 +41,48 @@ export function browseItineraryVisibilityFilter(user, tenantId = null) {
 
 /**
  * Run a mongoose query/callback without tenant ALS injection.
+ * The callback result is awaited inside the bypass context. A query returned
+ * from a synchronous callback otherwise executes after the context has exited,
+ * and the tenant plugin hides catalog trips whose tenantId is null.
  */
-export async function withBrowseItineraryScope(user, fn) {
-  return runWithTenantContext({ bypass: true, tenantId: null }, () => fn())
+export function withBrowseItineraryScope(_user, fn) {
+  return runWithTenantContext({ bypass: true, tenantId: null }, async () => await fn())
+}
+
+/**
+ * Same document lookup the itinerary page uses: findById inside the browse
+ * bypass, so catalog trips with tenantId null are not hidden by the caller's tenant.
+ * `configure` may add select/populate. It must return the query.
+ */
+export async function findItineraryDocument(id, configure) {
+  const raw = String(id ?? "").trim()
+  if (!mongoose.Types.ObjectId.isValid(raw)) return { status: "invalid" }
+  const itinerary = await withBrowseItineraryScope(null, async () => {
+    const query = Itinerary.findById(raw)
+    return configure ? configure(query) : query
+  })
+  if (!itinerary) return { status: "missing" }
+  return { status: "found", itinerary }
+}
+
+/**
+ * Agent access for a document already loaded by findItineraryDocument.
+ * Missing stays 404. Another user's private trip is 403. A viewable catalog
+ * trip is readable. Editing still requires ownership or collaboration.
+ */
+export function resolveAgentTripAccess(found, user, tenantId = null) {
+  if (!found || found.status === "missing") return { statusCode: 404, message: "Trip not found" }
+  if (found.status === "invalid") return { statusCode: 400, message: "Invalid trip id" }
+  const viewer = user?._id || user?.id ? user : { _id: user }
+  if (!canViewItineraryInBrowse(found.itinerary, viewer, tenantId)) {
+    return { statusCode: 403, message: "Not authorized for this trip" }
+  }
+  const userId = viewer._id || viewer.id
+  return {
+    statusCode: 200,
+    access: canEditItinerary(found.itinerary, userId) ? "edit" : "view",
+    itinerary: found.itinerary,
+  }
 }
 
 /**

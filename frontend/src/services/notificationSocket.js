@@ -15,9 +15,52 @@ export function resolveSocketUrl() {
 }
 
 let socketSingleton = null
+const domainSubscribers = new Set()
+/** tripId -> number of mounted subscribers. The server re-checks access on every join. */
+const tripRoomRefs = new Map()
+
+function joinTripRoom(socket, tripId) {
+  if (socket?.connected) socket.emit("trip:subscribe", { tripId }, () => {})
+}
+
+function bindDomainEvents(socket) {
+  if (!socket || socket.__domainEventsBound) return
+  socket.__domainEventsBound = true
+  socket.on("domain:event", (message) => {
+    for (const handler of domainSubscribers) handler(message)
+  })
+  socket.on("connect", () => {
+    for (const tripId of tripRoomRefs.keys()) joinTripRoom(socket, tripId)
+  })
+}
+
+/** Receive collaborators' itinerary updates for one trip. Rejoined automatically after reconnects. */
+export function subscribeTripRoom(tripId) {
+  const id = String(tripId || "")
+  if (!id) return () => {}
+  const count = tripRoomRefs.get(id) || 0
+  tripRoomRefs.set(id, count + 1)
+  if (count === 0) joinTripRoom(socketSingleton, id)
+  return () => {
+    const left = (tripRoomRefs.get(id) || 1) - 1
+    if (left > 0) {
+      tripRoomRefs.set(id, left)
+      return
+    }
+    tripRoomRefs.delete(id)
+    if (socketSingleton?.connected) socketSingleton.emit("trip:unsubscribe", { tripId: id })
+  }
+}
 
 export function getNotificationSocket() {
   return socketSingleton
+}
+
+/** Listen for existing domain:event messages on the shared notification socket. */
+export function subscribeDomainEvents(handler) {
+  domainSubscribers.add(handler)
+  if (socketSingleton) bindDomainEvents(socketSingleton)
+  return () => domainSubscribers.delete(handler)
 }
 
 /**
@@ -35,6 +78,7 @@ export function connectNotificationSocket(token) {
 
   if (socketSingleton) {
     socketSingleton.auth = { token }
+    bindDomainEvents(socketSingleton)
     if (!socketSingleton.connected) socketSingleton.connect()
     return socketSingleton
   }
@@ -51,6 +95,7 @@ export function connectNotificationSocket(token) {
     timeout: 20000,
   })
 
+  bindDomainEvents(socketSingleton)
   return socketSingleton
 }
 

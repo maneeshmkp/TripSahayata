@@ -99,7 +99,7 @@ export function mockHotels({
       availability: avail.status,
       availabilityLabel: avail.label,
       roomsLeft,
-      rating: 3 + (rng % 3) * 0.5,
+      rating: null,
       amenities: pick(rng, [
         ["Free WiFi", "Breakfast", "Parking"],
         ["Pool", "Spa", "Airport shuttle"],

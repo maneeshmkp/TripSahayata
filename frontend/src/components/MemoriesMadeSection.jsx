@@ -104,7 +104,7 @@ function MemoryCard({ memory, linkTo, className = "" }) {
         aria-hidden
       />
 
-      <span className="absolute left-3 top-3 z-[1] inline-flex items-center rounded-full border border-white/30 bg-white/98 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-900 shadow-md sm:left-4 sm:top-4 sm:px-3 sm:py-1.5">
+      <span className="absolute left-3 top-3 z-[1] inline-flex items-center rounded-full border border-white/30 bg-white/98 px-2.5 py-1 text-xs font-semibold text-zinc-900 shadow-md sm:left-4 sm:top-4 sm:px-3 sm:py-1.5">
         {memory.tag}
       </span>
 
@@ -202,7 +202,7 @@ const MemoriesMadeSection = () => {
           </div>
         </div>
 
-        <p className="mx-auto mt-10 max-w-xl text-center text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground/90 md:mt-12">
+        <p className="mx-auto mt-10 max-w-xl text-center text-xs font-medium text-muted-foreground/90 md:mt-12">
           Photos suggest the spirit of travel; itineraries and availability vary by destination.
         </p>
       </div>

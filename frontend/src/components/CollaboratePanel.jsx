@@ -125,7 +125,7 @@ export default function CollaboratePanel({
               <span className="hidden sm:inline">Copy</span>
             </button>
           </div>
-          <p className="text-[11px] text-muted-foreground flex items-start gap-1.5">
+          <p className="text-xs text-muted-foreground flex items-start gap-1.5">
             <Link2 className="h-3.5 w-3.5 shrink-0 mt-0.5" />
             Anyone with this link can join after logging in and edit the trip with you.
           </p>

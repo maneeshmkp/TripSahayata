@@ -1,4 +1,5 @@
 import { addDays, normalizeDateInput } from "./weatherService.shared.js"
+import { fetchWithTimeout } from "./discovery/providerHttp.js"
 
 const CURRENT_URL = "https://api.openweathermap.org/data/2.5/weather"
 const FORECAST_URL = "https://api.openweathermap.org/data/2.5/forecast"
@@ -34,7 +35,12 @@ function apiKey() {
 }
 
 async function fetchOpenWeather(url) {
-  const res = await fetch(url)
+  let res
+  try {
+    res = await fetchWithTimeout(url, { timeoutMs: 8000, retries: 1 })
+  } catch {
+    return null
+  }
   const text = await res.text()
   if (!res.ok) return null
   try {
@@ -42,6 +48,22 @@ async function fetchOpenWeather(url) {
   } catch {
     return null
   }
+}
+
+/** In-process cache first, then shared Redis (fail-open). Keys hold public coordinates only. */
+async function cachedByCoordinates(kind, map, cacheId, ttlMs, producer) {
+  const local = getCached(map, cacheId)
+  if (local) return local
+  let value
+  try {
+    const { withCache, RedisKeys, stableHash } = await import("../utils/cacheHelpers.js")
+    const keyFn = kind === "forecast" ? RedisKeys.weatherForecast : RedisKeys.weatherCurrent
+    value = await withCache(keyFn(stableHash({ kind, coord: cacheId })), Math.round(ttlMs / 1000), producer)
+  } catch {
+    value = await producer()
+  }
+  if (value) setCached(map, cacheId, value, ttlMs)
+  return value
 }
 
 /**
@@ -234,23 +256,17 @@ export async function getCurrentWeatherByCoordinates(lat, lon) {
   const key = apiKey()
   if (!key) return null
 
-  const cacheId = coordKey(lat, lon)
-  const cached = getCached(currentCache, cacheId)
-  if (cached) return cached
-
-  const url = `${CURRENT_URL}?lat=${lat}&lon=${lon}&units=metric&appid=${key}`
-  const data = await fetchOpenWeather(url)
-  if (!data?.main) return null
-
-  const payload = {
-    raw: data,
-    timezoneOffset: data.timezone ?? null,
-    gridLocation: data.name || null,
-    snapshot: snapshotFromCurrent(data),
-  }
-
-  setCached(currentCache, cacheId, payload, CURRENT_CACHE_TTL_MS)
-  return payload
+  return cachedByCoordinates("current", currentCache, coordKey(lat, lon), CURRENT_CACHE_TTL_MS, async () => {
+    const url = `${CURRENT_URL}?lat=${lat}&lon=${lon}&units=metric&appid=${key}`
+    const data = await fetchOpenWeather(url)
+    if (!data?.main) return null
+    return {
+      raw: data,
+      timezoneOffset: data.timezone ?? null,
+      gridLocation: data.name || null,
+      snapshot: snapshotFromCurrent(data),
+    }
+  })
 }
 
 /**
@@ -261,23 +277,17 @@ export async function getForecastPayloadByCoordinates(lat, lon) {
   const key = apiKey()
   if (!key) return null
 
-  const cacheId = coordKey(lat, lon)
-  const cached = getCached(forecastCache, cacheId)
-  if (cached) return cached
-
-  const url = `${FORECAST_URL}?lat=${lat}&lon=${lon}&units=metric&appid=${key}`
-  const data = await fetchOpenWeather(url)
-  const list = data?.list
-  if (!Array.isArray(list) || list.length === 0) return null
-
-  const payload = {
-    list,
-    timezoneOffset: data?.city?.timezone ?? null,
-    gridLocation: data?.city?.name || null,
-  }
-
-  setCached(forecastCache, cacheId, payload, FORECAST_CACHE_TTL_MS)
-  return payload
+  return cachedByCoordinates("forecast", forecastCache, coordKey(lat, lon), FORECAST_CACHE_TTL_MS, async () => {
+    const url = `${FORECAST_URL}?lat=${lat}&lon=${lon}&units=metric&appid=${key}`
+    const data = await fetchOpenWeather(url)
+    const list = data?.list
+    if (!Array.isArray(list) || list.length === 0) return null
+    return {
+      list,
+      timezoneOffset: data?.city?.timezone ?? null,
+      gridLocation: data?.city?.name || null,
+    }
+  })
 }
 
 /**

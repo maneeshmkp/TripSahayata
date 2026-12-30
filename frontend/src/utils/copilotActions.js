@@ -1,6 +1,21 @@
 import { itineraryAPI } from "../services/api"
 import { getPublicItineraryUrl, itineraryPdfFilename } from "./shareUrl"
 
+export function copilotSearchMessage(action = {}) {
+  const id = action.id
+  if (id !== "show_hotels" && id !== "show_flights") return ""
+  const label = String(action.label || "").trim()
+  const place = String(action.payload?.destination || "").trim()
+  if (label && !/^show hotels$/i.test(label) && !/^show flights$/i.test(label)) return label
+  if (id === "show_hotels") return place ? `Show hotels in ${place}` : "Show hotels"
+  return place ? `Show flights to ${place}` : "Show flights"
+}
+
+export function followUpMessage(item) {
+  if (typeof item === "string") return item.trim()
+  return String(item?.prompt || item?.label || item?.text || "").trim()
+}
+
 export async function executeCopilotQuickAction(action, ctx = {}) {
   const { navigate, showSuccess, showError, itineraryId, planDraft, onMapFocus, onRefresh } = ctx
   const id = action.payload?.itineraryId || itineraryId
@@ -11,11 +26,9 @@ export async function executeCopilotQuickAction(action, ctx = {}) {
       return { handled: true }
     case "show_flights":
     case "show_hotels":
-      if (id && navigate) {
-        navigate(`/itineraries/${id}#availability`)
-        return { handled: true, navigate: true }
-      }
-      return { handled: false, suggest: `Show ${action.id === "show_flights" ? "flights" : "hotels"} for this trip` }
+      return { handled: false, message: copilotSearchMessage(action) }
+    case "hotel_pref":
+      return { handled: false, message: String(action.label || "").trim() }
     case "book_flight":
     case "book_hotel":
       if (id && navigate) {

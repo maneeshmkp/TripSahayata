@@ -57,6 +57,27 @@ const activitySchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    /**
+     * Traveler confirmation. A photo does not set this.
+     * Schedule `skipped` is a different signal and must not be copied here.
+     */
+    visitStatus: {
+      type: String,
+      enum: ["planned", "visited", "skipped"],
+      default: "planned",
+    },
+    visitedAt: {
+      type: Date,
+      default: null,
+    },
+    /** Provenance when this activity was planned from a discovery result. */
+    discovery: {
+      source: { type: String, trim: true, maxlength: 40 },
+      sourceId: { type: String, trim: true, maxlength: 120 },
+      provider: { type: String, trim: true, maxlength: 40 },
+      url: { type: String, trim: true, maxlength: 500 },
+      currency: { type: String, trim: true, maxlength: 8 },
+    },
   },
   {
     timestamps: true,

@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react"
 import { useAuth } from "../../context/AuthContext"
 import PresenceIndicator from "./PresenceIndicator"
 import ProfileMenuPanel from "./ProfileMenuPanel"
-import { userInitials } from "./navConfig"
+import UserAvatar from "./UserAvatar"
 
 function useCloseOnEscape(open, onClose) {
   useEffect(() => {
@@ -34,26 +34,24 @@ export default function UserMenu({ open, onToggle, onClose, align = "right" }) {
 
   if (!isAuthenticated) return null
 
-  const initials = userInitials(user)
-
   return (
-    <div className="relative hidden md:block" ref={menuRef}>
+    <div className="relative hidden lg:block" ref={menuRef}>
       <button
         type="button"
         onClick={onToggle}
-        className="relative flex h-9 w-9 items-center justify-center rounded-full bg-primary/10 text-primary text-xs font-bold hover:bg-primary/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 transition-all"
+        className="relative flex h-11 w-11 items-center justify-center overflow-hidden rounded-full bg-primary/10 text-primary hover:bg-primary/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 transition-all"
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label="Open profile menu"
       >
-        {initials}
+        <UserAvatar user={user} />
         <PresenceIndicator />
       </button>
 
       {open ? (
         <div
           role="menu"
-          className={`absolute top-full mt-2 w-56 rounded-xl border border-border bg-card shadow-lg p-1 z-50 ${
+          className={`absolute top-full mt-2 w-72 rounded-xl border border-border bg-card p-1 shadow-lg z-50 ${
             align === "right" ? "right-0" : "left-0"
           }`}
         >

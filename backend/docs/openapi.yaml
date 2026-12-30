@@ -123,6 +123,8 @@ tags:
     description: Trip risk analysis
   - name: Budget
     description: AI budget optimizer
+  - name: Payments
+    description: Premium checkout foundation, entitlements, webhooks (Phase 3A)
   - name: Availability
     description: Hotel/flight/train/bus/activity search
   - name: Blogs
@@ -6203,25 +6205,14 @@ paths:
       operationId: getBudget
       security: *a24
       x-deprecated-prefer: Use /api/v1getBudget
-  /api/v1/hotels:
+  /api/v1/payments/catalog:
     get:
-      summary: Search hotels
-      description: Search hotels
+      summary: Payment product catalog
+      description: Server-authoritative product amounts/currencies. Clients must not
+        invent prices.
       tags: &a315
-        - Availability
-      parameters: &a316
-        - name: destination
-          in: query
-          required: false
-          description: Destination
-          schema:
-            type: string
-        - name: date
-          in: query
-          required: false
-          description: Date YYYY-MM-DD
-          schema:
-            type: string
+        - Payments
+      parameters: &a316 []
       responses: &a317
         "200":
           description: Success
@@ -6259,41 +6250,31 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-      operationId: searchHotels
-      security: &a318 []
-  /api/hotels:
+      operationId: getPaymentCatalog
+      security: *a24
+  /api/payments/catalog:
     get:
-      summary: Search hotels
-      description: |-
-        Search hotels
+      summary: Payment product catalog
+      description: >-
+        Server-authoritative product amounts/currencies. Clients must not invent
+        prices.
+
 
         **Legacy alias** of the `/api/v1` path. Prefer versioned URLs.
       tags: *a315
       parameters: *a316
       responses: *a317
-      operationId: searchHotels
-      security: *a318
-      x-deprecated-prefer: Use /api/v1searchHotels
-  /api/v1/flights:
+      operationId: getPaymentCatalog
+      security: *a24
+      x-deprecated-prefer: Use /api/v1getPaymentCatalog
+  /api/v1/payments/entitlements/me:
     get:
-      summary: Search flights
-      description: Search flights
-      tags: &a319
-        - Availability
-      parameters: &a320
-        - name: destination
-          in: query
-          required: false
-          description: Destination
-          schema:
-            type: string
-        - name: date
-          in: query
-          required: false
-          description: Date YYYY-MM-DD
-          schema:
-            type: string
-      responses: &a321
+      summary: My premium entitlements
+      description: My premium entitlements
+      tags: &a318
+        - Payments
+      parameters: &a319 []
+      responses: &a320
         "200":
           description: Success
           content:
@@ -6330,41 +6311,29 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-      operationId: searchFlights
-      security: &a322 []
-  /api/flights:
+      operationId: getMyEntitlements
+      security: *a24
+  /api/payments/entitlements/me:
     get:
-      summary: Search flights
+      summary: My premium entitlements
       description: |-
-        Search flights
+        My premium entitlements
 
         **Legacy alias** of the `/api/v1` path. Prefer versioned URLs.
-      tags: *a319
-      parameters: *a320
-      responses: *a321
-      operationId: searchFlights
-      security: *a322
-      x-deprecated-prefer: Use /api/v1searchFlights
-  /api/v1/trains:
+      tags: *a318
+      parameters: *a319
+      responses: *a320
+      operationId: getMyEntitlements
+      security: *a24
+      x-deprecated-prefer: Use /api/v1getMyEntitlements
+  /api/v1/payments:
     get:
-      summary: Search trains
-      description: Search trains
-      tags: &a323
-        - Availability
-      parameters: &a324
-        - name: destination
-          in: query
-          required: false
-          description: Destination
-          schema:
-            type: string
-        - name: date
-          in: query
-          required: false
-          description: Date YYYY-MM-DD
-          schema:
-            type: string
-      responses: &a325
+      summary: List my payments
+      description: List my payments
+      tags: &a321
+        - Payments
+      parameters: &a322 []
+      responses: &a323
         "200":
           description: Success
           content:
@@ -6401,41 +6370,23 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-      operationId: searchTrains
-      security: &a326 []
-  /api/trains:
-    get:
-      summary: Search trains
-      description: |-
-        Search trains
-
-        **Legacy alias** of the `/api/v1` path. Prefer versioned URLs.
-      tags: *a323
-      parameters: *a324
-      responses: *a325
-      operationId: searchTrains
-      security: *a326
-      x-deprecated-prefer: Use /api/v1searchTrains
-  /api/v1/buses:
-    get:
-      summary: Search buses
-      description: Search buses
-      tags: &a327
-        - Availability
-      parameters: &a328
-        - name: destination
-          in: query
-          required: false
-          description: Destination
+      operationId: listMyPayments
+      security: *a24
+    post:
+      summary: Create payment
+      description: Requires Idempotency-Key header. Same user+key returns the existing
+        logical payment (multi-replica safe via Mongo unique index).
+      tags: &a324
+        - Payments
+      parameters: &a325
+        - name: Idempotency-Key
+          in: header
+          required: true
           schema:
             type: string
-        - name: date
-          in: query
-          required: false
-          description: Date YYYY-MM-DD
-          schema:
-            type: string
-      responses: &a329
+            minLength: 8
+          description: Client-generated key for safe retries across API replicas
+      responses: &a326
         "200":
           description: Success
           content:
@@ -6472,40 +6423,131 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-      operationId: searchBuses
-      security: &a330 []
-  /api/buses:
+      operationId: createPayment
+      security: *a24
+      requestBody: &a327
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                productCode:
+                  type: string
+                  example: premium
+                tripId:
+                  type: string
+                  nullable: true
+                description:
+                  type: string
+  /api/payments:
     get:
-      summary: Search buses
+      summary: List my payments
       description: |-
-        Search buses
+        List my payments
 
         **Legacy alias** of the `/api/v1` path. Prefer versioned URLs.
-      tags: *a327
-      parameters: *a328
-      responses: *a329
-      operationId: searchBuses
-      security: *a330
-      x-deprecated-prefer: Use /api/v1searchBuses
-  /api/v1/activities:
+      tags: *a321
+      parameters: *a322
+      responses: *a323
+      operationId: listMyPayments
+      security: *a24
+      x-deprecated-prefer: Use /api/v1listMyPayments
+    post:
+      summary: Create payment
+      description: >-
+        Requires Idempotency-Key header. Same user+key returns the existing
+        logical payment (multi-replica safe via Mongo unique index).
+
+
+        **Legacy alias** of the `/api/v1` path. Prefer versioned URLs.
+      tags: *a324
+      parameters: *a325
+      responses: *a326
+      operationId: createPayment
+      security: *a24
+      requestBody: *a327
+      x-deprecated-prefer: Use /api/v1createPayment
+  /api/v1/payments/{id}:
     get:
-      summary: Search activities
-      description: Search activities
+      summary: Get my payment
+      description: Get my payment
+      tags: &a328
+        - Payments
+      parameters: &a329
+        - name: id
+          in: path
+          required: true
+          description: id identifier
+          schema:
+            type: string
+            example: 507f1f77bcf86cd799439011
+      responses: &a330
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: Rate limited
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      operationId: getMyPayment
+      security: *a24
+  /api/payments/{id}:
+    get:
+      summary: Get my payment
+      description: |-
+        Get my payment
+
+        **Legacy alias** of the `/api/v1` path. Prefer versioned URLs.
+      tags: *a328
+      parameters: *a329
+      responses: *a330
+      operationId: getMyPayment
+      security: *a24
+      x-deprecated-prefer: Use /api/v1getMyPayment
+  /api/v1/payments/{id}/cancel:
+    post:
+      summary: Cancel payment
+      description: Cancel payment
       tags: &a331
-        - Availability
+        - Payments
       parameters: &a332
-        - name: destination
-          in: query
-          required: false
-          description: Destination
+        - name: id
+          in: path
+          required: true
+          description: id identifier
           schema:
             type: string
-        - name: date
-          in: query
-          required: false
-          description: Date YYYY-MM-DD
-          schema:
-            type: string
+            example: 507f1f77bcf86cd799439011
       responses: &a333
         "200":
           description: Success
@@ -6543,8 +6585,525 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+      operationId: cancelPayment
+      security: *a24
+  /api/payments/{id}/cancel:
+    post:
+      summary: Cancel payment
+      description: |-
+        Cancel payment
+
+        **Legacy alias** of the `/api/v1` path. Prefer versioned URLs.
+      tags: *a331
+      parameters: *a332
+      responses: *a333
+      operationId: cancelPayment
+      security: *a24
+      x-deprecated-prefer: Use /api/v1cancelPayment
+  /api/v1/payments/{id}/verify:
+    post:
+      summary: Verify payment (server-side)
+      description: Client sends razorpay_order_id, razorpay_payment_id,
+        razorpay_signature after Checkout. Backend verifies HMAC with
+        RAZORPAY_KEY_SECRET. Do not trust client success flags alone.
+      tags: &a334
+        - Payments
+      parameters: &a335
+        - name: id
+          in: path
+          required: true
+          description: id identifier
+          schema:
+            type: string
+            example: 507f1f77bcf86cd799439011
+      responses: &a336
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: Rate limited
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      operationId: verifyPayment
+      security: *a24
+      requestBody: &a337
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                razorpay_order_id:
+                  type: string
+                razorpay_payment_id:
+                  type: string
+                razorpay_signature:
+                  type: string
+                providerOrderId:
+                  type: string
+                providerPaymentId:
+                  type: string
+                signature:
+                  type: string
+  /api/payments/{id}/verify:
+    post:
+      summary: Verify payment (server-side)
+      description: >-
+        Client sends razorpay_order_id, razorpay_payment_id, razorpay_signature
+        after Checkout. Backend verifies HMAC with RAZORPAY_KEY_SECRET. Do not
+        trust client success flags alone.
+
+
+        **Legacy alias** of the `/api/v1` path. Prefer versioned URLs.
+      tags: *a334
+      parameters: *a335
+      responses: *a336
+      operationId: verifyPayment
+      security: *a24
+      requestBody: *a337
+      x-deprecated-prefer: Use /api/v1verifyPayment
+  /api/v1/payments/webhooks/{provider}:
+    post:
+      summary: Payment provider webhook
+      description: Unauthenticated webhook. For provider=razorpay, verifies
+        X-Razorpay-Signature using RAZORPAY_WEBHOOK_SECRET against the raw body.
+        Duplicate event ids are ignored.
+      tags: &a338
+        - Payments
+      parameters: &a339
+        - name: provider
+          in: path
+          required: true
+          description: Provider name
+          schema:
+            type: string
+            example: razorpay
+      responses: &a340
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: Rate limited
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      operationId: paymentWebhook
+      security: &a341 []
+  /api/payments/webhooks/{provider}:
+    post:
+      summary: Payment provider webhook
+      description: >-
+        Unauthenticated webhook. For provider=razorpay, verifies
+        X-Razorpay-Signature using RAZORPAY_WEBHOOK_SECRET against the raw body.
+        Duplicate event ids are ignored.
+
+
+        **Legacy alias** of the `/api/v1` path. Prefer versioned URLs.
+      tags: *a338
+      parameters: *a339
+      responses: *a340
+      operationId: paymentWebhook
+      security: *a341
+      x-deprecated-prefer: Use /api/v1paymentWebhook
+  /api/v1/hotels:
+    get:
+      summary: Search hotels
+      description: Search hotels
+      tags: &a342
+        - Availability
+      parameters: &a343
+        - name: destination
+          in: query
+          required: false
+          description: Destination
+          schema:
+            type: string
+        - name: date
+          in: query
+          required: false
+          description: Date YYYY-MM-DD
+          schema:
+            type: string
+      responses: &a344
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: Rate limited
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      operationId: searchHotels
+      security: &a345 []
+  /api/hotels:
+    get:
+      summary: Search hotels
+      description: |-
+        Search hotels
+
+        **Legacy alias** of the `/api/v1` path. Prefer versioned URLs.
+      tags: *a342
+      parameters: *a343
+      responses: *a344
+      operationId: searchHotels
+      security: *a345
+      x-deprecated-prefer: Use /api/v1searchHotels
+  /api/v1/flights:
+    get:
+      summary: Search flights
+      description: Search flights
+      tags: &a346
+        - Availability
+      parameters: &a347
+        - name: destination
+          in: query
+          required: false
+          description: Destination
+          schema:
+            type: string
+        - name: date
+          in: query
+          required: false
+          description: Date YYYY-MM-DD
+          schema:
+            type: string
+      responses: &a348
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: Rate limited
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      operationId: searchFlights
+      security: &a349 []
+  /api/flights:
+    get:
+      summary: Search flights
+      description: |-
+        Search flights
+
+        **Legacy alias** of the `/api/v1` path. Prefer versioned URLs.
+      tags: *a346
+      parameters: *a347
+      responses: *a348
+      operationId: searchFlights
+      security: *a349
+      x-deprecated-prefer: Use /api/v1searchFlights
+  /api/v1/trains:
+    get:
+      summary: Search trains
+      description: Search trains
+      tags: &a350
+        - Availability
+      parameters: &a351
+        - name: destination
+          in: query
+          required: false
+          description: Destination
+          schema:
+            type: string
+        - name: date
+          in: query
+          required: false
+          description: Date YYYY-MM-DD
+          schema:
+            type: string
+      responses: &a352
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: Rate limited
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      operationId: searchTrains
+      security: &a353 []
+  /api/trains:
+    get:
+      summary: Search trains
+      description: |-
+        Search trains
+
+        **Legacy alias** of the `/api/v1` path. Prefer versioned URLs.
+      tags: *a350
+      parameters: *a351
+      responses: *a352
+      operationId: searchTrains
+      security: *a353
+      x-deprecated-prefer: Use /api/v1searchTrains
+  /api/v1/buses:
+    get:
+      summary: Search buses
+      description: Search buses
+      tags: &a354
+        - Availability
+      parameters: &a355
+        - name: destination
+          in: query
+          required: false
+          description: Destination
+          schema:
+            type: string
+        - name: date
+          in: query
+          required: false
+          description: Date YYYY-MM-DD
+          schema:
+            type: string
+      responses: &a356
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: Rate limited
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      operationId: searchBuses
+      security: &a357 []
+  /api/buses:
+    get:
+      summary: Search buses
+      description: |-
+        Search buses
+
+        **Legacy alias** of the `/api/v1` path. Prefer versioned URLs.
+      tags: *a354
+      parameters: *a355
+      responses: *a356
+      operationId: searchBuses
+      security: *a357
+      x-deprecated-prefer: Use /api/v1searchBuses
+  /api/v1/activities:
+    get:
+      summary: Search activities
+      description: Search activities
+      tags: &a358
+        - Availability
+      parameters: &a359
+        - name: destination
+          in: query
+          required: false
+          description: Destination
+          schema:
+            type: string
+        - name: date
+          in: query
+          required: false
+          description: Date YYYY-MM-DD
+          schema:
+            type: string
+      responses: &a360
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: Rate limited
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
       operationId: searchActivities
-      security: &a334 []
+      security: &a361 []
   /api/activities:
     get:
       summary: Search activities
@@ -6552,20 +7111,20 @@ paths:
         Search activities
 
         **Legacy alias** of the `/api/v1` path. Prefer versioned URLs.
-      tags: *a331
-      parameters: *a332
-      responses: *a333
+      tags: *a358
+      parameters: *a359
+      responses: *a360
       operationId: searchActivities
-      security: *a334
+      security: *a361
       x-deprecated-prefer: Use /api/v1searchActivities
   /api/v1/blogs:
     get:
       summary: List blogs
       description: List blogs
-      tags: &a335
+      tags: &a362
         - Blogs
-      parameters: &a336 []
-      responses: &a337
+      parameters: &a363 []
+      responses: &a364
         "200":
           description: Success
           content:
@@ -6603,7 +7162,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
       operationId: listBlogs
-      security: &a338 []
+      security: &a365 []
   /api/blogs:
     get:
       summary: List blogs
@@ -6611,19 +7170,19 @@ paths:
         List blogs
 
         **Legacy alias** of the `/api/v1` path. Prefer versioned URLs.
-      tags: *a335
-      parameters: *a336
-      responses: *a337
+      tags: *a362
+      parameters: *a363
+      responses: *a364
       operationId: listBlogs
-      security: *a338
+      security: *a365
       x-deprecated-prefer: Use /api/v1listBlogs
   /api/v1/blogs/{slug}:
     get:
       summary: Get blog by slug
       description: Get blog by slug
-      tags: &a339
+      tags: &a366
         - Blogs
-      parameters: &a340
+      parameters: &a367
         - name: slug
           in: path
           required: true
@@ -6631,7 +7190,7 @@ paths:
           schema:
             type: string
             example: ten-day-kerala
-      responses: &a341
+      responses: &a368
         "200":
           description: Success
           content:
@@ -6669,7 +7228,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
       operationId: getBlog
-      security: &a342 []
+      security: &a369 []
   /api/blogs/{slug}:
     get:
       summary: Get blog by slug
@@ -6677,20 +7236,20 @@ paths:
         Get blog by slug
 
         **Legacy alias** of the `/api/v1` path. Prefer versioned URLs.
-      tags: *a339
-      parameters: *a340
-      responses: *a341
+      tags: *a366
+      parameters: *a367
+      responses: *a368
       operationId: getBlog
-      security: *a342
+      security: *a369
       x-deprecated-prefer: Use /api/v1getBlog
   /api/v1/monitoring/overview:
     get:
       summary: Admin monitoring overview
       description: Requires admin role. Includes Redis, Mongo, sockets, cache hit ratio.
-      tags: &a343
+      tags: &a370
         - Monitoring
-      parameters: &a344 []
-      responses: &a345
+      parameters: &a371 []
+      responses: &a372
         "200":
           description: Success
           content:
@@ -6736,9 +7295,9 @@ paths:
         Requires admin role. Includes Redis, Mongo, sockets, cache hit ratio.
 
         **Legacy alias** of the `/api/v1` path. Prefer versioned URLs.
-      tags: *a343
-      parameters: *a344
-      responses: *a345
+      tags: *a370
+      parameters: *a371
+      responses: *a372
       operationId: monitoringOverview
       security: *a24
       x-deprecated-prefer: Use /api/v1monitoringOverview
@@ -6746,10 +7305,10 @@ paths:
     get:
       summary: Admin metrics
       description: Admin metrics
-      tags: &a346
+      tags: &a373
         - Monitoring
-      parameters: &a347 []
-      responses: &a348
+      parameters: &a374 []
+      responses: &a375
         "200":
           description: Success
           content:
@@ -6795,9 +7354,9 @@ paths:
         Admin metrics
 
         **Legacy alias** of the `/api/v1` path. Prefer versioned URLs.
-      tags: *a346
-      parameters: *a347
-      responses: *a348
+      tags: *a373
+      parameters: *a374
+      responses: *a375
       operationId: monitoringMetrics
       security: *a24
       x-deprecated-prefer: Use /api/v1monitoringMetrics
@@ -6805,10 +7364,10 @@ paths:
     get:
       summary: Admin alerts
       description: Admin alerts
-      tags: &a349
+      tags: &a376
         - Monitoring
-      parameters: &a350 []
-      responses: &a351
+      parameters: &a377 []
+      responses: &a378
         "200":
           description: Success
           content:
@@ -6854,9 +7413,9 @@ paths:
         Admin alerts
 
         **Legacy alias** of the `/api/v1` path. Prefer versioned URLs.
-      tags: *a349
-      parameters: *a350
-      responses: *a351
+      tags: *a376
+      parameters: *a377
+      responses: *a378
       operationId: monitoringAlerts
       security: *a24
       x-deprecated-prefer: Use /api/v1monitoringAlerts
@@ -6864,10 +7423,10 @@ paths:
     get:
       summary: Admin service health
       description: Admin service health
-      tags: &a352
+      tags: &a379
         - Monitoring
-      parameters: &a353 []
-      responses: &a354
+      parameters: &a380 []
+      responses: &a381
         "200":
           description: Success
           content:
@@ -6913,9 +7472,9 @@ paths:
         Admin service health
 
         **Legacy alias** of the `/api/v1` path. Prefer versioned URLs.
-      tags: *a352
-      parameters: *a353
-      responses: *a354
+      tags: *a379
+      parameters: *a380
+      responses: *a381
       operationId: monitoringServices
       security: *a24
       x-deprecated-prefer: Use /api/v1monitoringServices

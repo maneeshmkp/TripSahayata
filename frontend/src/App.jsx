@@ -1,6 +1,12 @@
-import { BrowserRouter as Router, Routes, Route, useLocation } from "react-router-dom"
-import { Suspense, lazy } from "react"
+import { BrowserRouter as Router, Routes, Route, Navigate, useLocation, useParams } from "react-router-dom"
+import { Suspense, lazy, useEffect } from "react"
+import { useI18n } from "./context/I18nContext"
 import { AuthProvider } from "./context/AuthContext"
+import { DisplayPreferencesProvider } from "./context/DisplayPreferencesContext"
+import { I18nProvider } from "./context/I18nContext"
+import LanguageMismatchNotice from "./components/nav/LanguageMismatchNotice"
+import { FxProvider } from "./context/FxContext"
+import GoogleAuthProvider from "./components/auth/GoogleAuthProvider"
 import { NotificationRealtimeProvider } from "./context/NotificationRealtimeContext"
 import Navbar from "./components/Navbar"
 import Footer from "./components/Footer"
@@ -11,6 +17,7 @@ import SuperAdminRoute from "./components/SuperAdminRoute"
 import { AskAiProvider } from "./context/AskAiContext"
 import { OfflineProvider } from "./context/OfflineContext"
 import AskAiDialog from "./components/askAi/AskAiDialog"
+import CopilotLauncher from "./components/askAi/CopilotLauncher"
 import OfflineBanner from "./components/offline/OfflineBanner"
 import NotificationLiveToasts from "./components/notifications/NotificationLiveToasts"
 
@@ -19,8 +26,12 @@ const Home = lazy(() => import("./pages/Home"))
 const CreateItinerary = lazy(() => import("./pages/CreateItinerary"))
 const Itineraries = lazy(() => import("./pages/Itineraries"))
 const ItineraryDetail = lazy(() => import("./pages/ItineraryDetail"))
+const Journey = lazy(() => import("./pages/Journey"))
 const SavedItineraries = lazy(() => import("./pages/SavedItineraries"))
 const Recommendations = lazy(() => import("./pages/Recommendations"))
+const Discovery = lazy(() => import("./pages/Discovery"))
+const Attractions = lazy(() => import("./pages/Attractions"))
+const AttractionDetail = lazy(() => import("./pages/AttractionDetail"))
 const Login = lazy(() => import("./pages/Login"))
 const Signup = lazy(() => import("./pages/Signup"))
 const ForgotPassword = lazy(() => import("./pages/ForgotPassword"))
@@ -39,8 +50,10 @@ const OfflineSettings = lazy(() => import("./components/offline/OfflineSettings"
 const BookingsHub = lazy(() => import("./pages/BookingsHub"))
 const BookingDetailPage = lazy(() => import("./pages/BookingDetailPage"))
 const CalendarSettings = lazy(() => import("./components/calendar/CalendarSettings"))
+const PremiumUpgrade = lazy(() => import("./pages/PremiumUpgrade"))
 const DocumentsHub = lazy(() => import("./pages/DocumentsHub"))
 const TravelAnalyticsPage = lazy(() => import("./pages/TravelAnalyticsPage"))
+const Profile = lazy(() => import("./pages/Profile"))
 const AdminLayout = lazy(() => import("./pages/admin/AdminLayout"))
 const AdminDashboard = lazy(() => import("./pages/admin/AdminDashboard"))
 const AdminUsers = lazy(() => import("./pages/admin/AdminUsers"))
@@ -48,6 +61,7 @@ const AdminEvents = lazy(() => import("./pages/admin/AdminEvents"))
 const AdminQueues = lazy(() => import("./pages/admin/AdminQueues"))
 const AdminTenants = lazy(() => import("./pages/admin/AdminTenants"))
 const AdminSecurity = lazy(() => import("./pages/admin/AdminSecurity"))
+const AdminSubscriptions = lazy(() => import("./pages/admin/AdminSubscriptions"))
 const AdminTrips = lazy(() =>
   import("./pages/admin/AdminResources").then((m) => ({ default: m.AdminTrips })),
 )
@@ -71,15 +85,21 @@ const AdminSettings = lazy(() =>
 )
 
 function RouteFallback() {
+  const { t } = useI18n()
   return (
-    <div className="flex flex-1 items-center justify-center py-24 text-sm text-muted-foreground">
-      Loading…
+    <div className="flex flex-1 flex-col items-center justify-center gap-3 py-24">
+      <img src="/branding/tripsahayata-mark.png" alt="Tripसहायता" className="h-12 w-auto" />
+      <p className="text-sm text-muted-foreground">{t("common.loading")}</p>
     </div>
   )
 }
 
 function AppShell() {
   const location = useLocation()
+  const { t } = useI18n()
+  useEffect(() => {
+    document.title = `Tripसहायता — ${t("home.companion")}`
+  }, [t, location.pathname])
   const isChatPage = location.pathname === "/chat"
   const isAdminPage =
     location.pathname.startsWith("/admin") || location.pathname.startsWith("/super-admin")
@@ -157,6 +177,14 @@ function AppShell() {
             }
           />
           <Route
+            path="/itineraries/:id/journey"
+            element={
+              <ProtectedRoute>
+                <Journey />
+              </ProtectedRoute>
+            }
+          />
+          <Route
             path="/itineraries/:id"
             element={
               <ProtectedRoute>
@@ -204,6 +232,7 @@ function AppShell() {
               </ProtectedRoute>
             }
           />
+          <Route path="/premium" element={<PremiumUpgrade />} />
           <Route
             path="/documents"
             element={
@@ -217,6 +246,14 @@ function AppShell() {
             element={
               <ProtectedRoute>
                 <TravelAnalyticsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/profile"
+            element={
+              <ProtectedRoute>
+                <Profile />
               </ProtectedRoute>
             }
           />
@@ -246,6 +283,7 @@ function AppShell() {
             <Route path="events" element={<AdminEvents />} />
             <Route path="queues" element={<AdminQueues />} />
             <Route path="security" element={<AdminSecurity />} />
+            <Route path="subscriptions" element={<AdminSubscriptions />} />
             <Route path="notifications" element={<AdminNotifications />} />
           </Route>
           <Route
@@ -267,10 +305,14 @@ function AppShell() {
             <Route path="events" element={<AdminEvents />} />
             <Route path="queues" element={<AdminQueues />} />
             <Route path="security" element={<AdminSecurity />} />
+            <Route path="subscriptions" element={<AdminSubscriptions />} />
             <Route path="notifications" element={<AdminNotifications />} />
             <Route path="roles" element={<AdminRoles />} />
             <Route path="settings" element={<AdminSettings />} />
           </Route>
+          <Route path="/discover/attractions/:slug" element={<AttractionDetail />} />
+          <Route path="/discover/attractions" element={<Attractions />} />
+          <Route path="/discover" element={<Discovery />} />
           <Route
             path="/recommendations"
             element={
@@ -292,17 +334,27 @@ function AppShell() {
 function App() {
   return (
     <Router>
-      <AuthProvider>
-        <OfflineProvider>
-          <AskAiProvider>
-            <NotificationRealtimeProvider>
-              <AppShell />
-              <AskAiDialog />
-              <NotificationLiveToasts />
-            </NotificationRealtimeProvider>
-          </AskAiProvider>
-        </OfflineProvider>
-      </AuthProvider>
+      <GoogleAuthProvider>
+        <AuthProvider>
+          <DisplayPreferencesProvider>
+          <I18nProvider>
+          <FxProvider>
+          <OfflineProvider>
+            <AskAiProvider>
+              <NotificationRealtimeProvider>
+                <AppShell />
+                <LanguageMismatchNotice />
+                <CopilotLauncher />
+                <AskAiDialog />
+                <NotificationLiveToasts />
+              </NotificationRealtimeProvider>
+            </AskAiProvider>
+          </OfflineProvider>
+          </FxProvider>
+          </I18nProvider>
+          </DisplayPreferencesProvider>
+        </AuthProvider>
+      </GoogleAuthProvider>
     </Router>
   )
 }

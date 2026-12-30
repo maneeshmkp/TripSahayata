@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 import { Pencil, Loader2, Save } from "lucide-react"
 import { itineraryAPI } from "../services/api"
+import { itineraryRequestErrorMessage } from "../utils/itineraryRequestError"
 import { maybeAutoDownloadTrip } from "../offline/tripDownload"
 
 export default function ItineraryQuickEdit({ itinerary, canEdit, onSaved, showSuccess, showError }) {
@@ -32,7 +33,7 @@ export default function ItineraryQuickEdit({ itinerary, canEdit, onSaved, showSu
       maybeAutoDownloadTrip(itinerary._id)
       setEditing(false)
     } catch (err) {
-      showError?.(err.message || "Could not save changes")
+      showError?.(itineraryRequestErrorMessage(err, "Could not save changes"))
     } finally {
       setSaving(false)
     }

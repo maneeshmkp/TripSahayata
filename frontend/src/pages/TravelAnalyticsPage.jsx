@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect } from "react"
+import { Link } from "react-router-dom"
 import { BarChart3, Download, FileText, Loader2, RefreshCw } from "lucide-react"
 import { useTravelAnalytics } from "../hooks/useTravelAnalytics"
 import TravelScoreCard from "../components/analytics/TravelScoreCard"
@@ -48,15 +49,24 @@ export default function TravelAnalyticsPage() {
   const currency = report?.currency || DEFAULT_CURRENCY
 
   return (
-    <div className="max-w-6xl mx-auto px-4 py-8 space-y-6">
+    <div className="min-h-[calc(100vh-4rem)] bg-[color:var(--tp-page)]">
+      <div className="max-w-6xl mx-auto px-4 py-8 space-y-6 sm:px-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="font-heading text-2xl sm:text-3xl font-bold flex items-center gap-2">
-            <BarChart3 className="h-7 w-7 text-primary" />
-            Travel Analytics
-          </h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            Your personal travel story — stats, insights, and achievements like Spotify Wrapped.
+          <nav aria-label="Breadcrumb" className="text-sm text-muted-foreground">
+            <Link
+              to="/profile"
+              className="font-semibold text-[color:var(--tp-blue)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--tp-blue)]"
+            >
+              Profile
+            </Link>
+            <span aria-hidden> / </span>
+            <span aria-current="page">Travel Analytics</span>
+          </nav>
+          <p className="tp-eyebrow mt-3">Travel intelligence</p>
+          <h1 className="tp-h1 mt-2">Your travel spending</h1>
+          <p className="tp-lead mt-2 max-w-xl">
+            Understand how you travel—spend, trips, and patterns across your journeys.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -162,6 +172,7 @@ export default function TravelAnalyticsPage() {
           </div>
         </>
       ) : null}
+    </div>
     </div>
   )
 }

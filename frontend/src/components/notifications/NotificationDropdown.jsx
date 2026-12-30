@@ -1,15 +1,17 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import { Link } from "react-router-dom"
+import { Link, useNavigate } from "react-router-dom"
 import { CheckCheck, ExternalLink } from "lucide-react"
 import { useNotifications } from "../../hooks/useNotifications"
 import { NOTIFICATION_FILTER_OPTIONS, formatNotificationTime } from "../../constants/notificationTypes"
 import NotificationCard from "./NotificationCard"
 import NotificationSkeleton from "./NotificationSkeleton"
 import NotificationEmpty from "./NotificationEmpty"
+import { notificationPath } from "../../utils/notificationPath"
 
 export default function NotificationDropdown({ onClose }) {
+  const navigate = useNavigate()
   const ref = useRef(null)
   const listRef = useRef(null)
   const [filter, setFilter] = useState("all")
@@ -43,6 +45,14 @@ export default function NotificationDropdown({ onClose }) {
     document.addEventListener("mousedown", onClick)
     return () => document.removeEventListener("mousedown", onClick)
   }, [onClose])
+
+  const openNotification = (notification) => {
+    if (notification.status === "UNREAD") markRead(notification.id)
+    const to = notificationPath(notification)
+    if (!to) return
+    onClose?.()
+    navigate(to)
+  }
 
   const onScroll = () => {
     const el = listRef.current
@@ -79,7 +89,7 @@ export default function NotificationDropdown({ onClose }) {
             key={f.id}
             type="button"
             onClick={() => setFilter(f.id)}
-            className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors ${
+            className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${
               filter === f.id
                 ? "bg-primary text-primary-foreground"
                 : "bg-muted/50 text-muted-foreground hover:text-foreground"
@@ -102,20 +112,18 @@ export default function NotificationDropdown({ onClose }) {
               <div
                 key={n.id}
                 className="border-b border-border/30 px-2 py-2 last:border-0"
-                onClick={() => {
-                  if (n.status === "UNREAD") markRead(n.id)
-                }}
               >
                 <div className="flex gap-2 items-start">
                   <div className="flex-1 min-w-0">
                     <NotificationCard
                       notification={n}
                       compact
+                      onOpen={openNotification}
                       onMarkRead={markRead}
                       onDelete={remove}
                       onArchive={archive}
                     />
-                    <p className="text-[10px] text-muted-foreground mt-1 pl-12">
+                    <p className="text-xs text-muted-foreground mt-1 pl-12">
                       {formatNotificationTime(n.createdAt)}
                     </p>
                   </div>
@@ -124,7 +132,7 @@ export default function NotificationDropdown({ onClose }) {
             ))
           : null}
         {loadingMore ? (
-          <p className="py-2 text-center text-[11px] text-muted-foreground">Loading more…</p>
+          <p className="py-2 text-center text-xs text-muted-foreground">Loading more…</p>
         ) : null}
       </div>
 

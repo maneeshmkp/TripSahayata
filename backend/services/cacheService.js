@@ -133,16 +133,82 @@ export async function cacheDelByPattern(pattern, { count = 100 } = {}) {
  * @param {{ compress?: boolean, skipCache?: boolean }} [opts]
  * @returns {Promise<T>}
  */
+const inflight = new Map()
+
+function delay(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+/**
+ * Cache-aside with optional single-flight coalescing.
+ * Redis down → producer still runs. Shared keys must not include user secrets.
+ */
+export async function readThroughCache({ key, producer, ttlSeconds, compress = false, coalesce = false, waitMs = 200, attempts = 8 }) {
+  const hit = await cacheGet(key)
+  if (hit !== null && hit !== undefined) return hit
+
+  if (!coalesce) {
+    const value = await producer()
+    if (value !== null && value !== undefined) {
+      await cacheSet(key, value, ttlSeconds, { compress })
+    }
+    return value
+  }
+
+  if (inflight.has(key)) return inflight.get(key)
+
+  const run = (async () => {
+    let locked = false
+    const lockKey = `${key}:lock`
+    try {
+      const redis = await getRedis()
+      if (redis && isRedisReady()) {
+        const acquired = await redis.set(lockKey, "1", "EX", 20, "NX")
+        locked = acquired === "OK"
+        if (!locked) {
+          for (let i = 0; i < attempts; i += 1) {
+            await delay(waitMs)
+            const waited = await cacheGet(key)
+            if (waited !== null && waited !== undefined) return waited
+          }
+        }
+      }
+    } catch {
+      locked = false
+    }
+
+    const value = await producer()
+    if (value !== null && value !== undefined) {
+      await cacheSet(key, value, ttlSeconds, { compress })
+    }
+    if (locked) {
+      try {
+        const redis = await getRedis()
+        if (redis) await redis.del(lockKey)
+      } catch {
+        /* lock expires on its own */
+      }
+    }
+    return value
+  })()
+
+  inflight.set(key, run)
+  try {
+    return await run
+  } finally {
+    inflight.delete(key)
+  }
+}
+
 export async function getOrSet(key, fetchFn, ttlSeconds, opts = {}) {
-  if (!opts.skipCache) {
-    const hit = await cacheGet(key)
-    if (hit !== null && hit !== undefined) return hit
-  }
-  const value = await fetchFn()
-  if (value !== null && value !== undefined) {
-    await cacheSet(key, value, ttlSeconds, { compress: opts.compress })
-  }
-  return value
+  if (opts.skipCache) return fetchFn()
+  return readThroughCache({
+    key,
+    producer: fetchFn,
+    ttlSeconds,
+    compress: opts.compress,
+    coalesce: Boolean(opts.coalesce),
+  })
 }
 
 /** Pipeline GET many keys. */

@@ -1,8 +1,7 @@
 "use client"
 
-import { useState } from "react"
-import { Link } from "react-router-dom"
-import { Ticket, Plus, ArrowLeft } from "lucide-react"
+import { useEffect, useState } from "react"
+import { Ticket, Plus } from "lucide-react"
 import { useBookings } from "../hooks/useBookings"
 import { useToast } from "../hooks/useToast"
 import Toast from "../components/Toast"
@@ -13,13 +12,18 @@ import BookingCard from "../components/bookings/BookingCard"
 import BookingForm from "../components/bookings/BookingForm"
 import UpcomingBookings from "../components/bookings/UpcomingBookings"
 import { bookingAPI } from "../services/api"
-import { useEffect } from "react"
+import { useSearchParams } from "react-router-dom"
+import { AppPage, PageHeader, TpButton, StatPill } from "../components/ui"
+import { useI18n } from "../context/I18nContext"
+import { subscribeDomainEvents } from "../services/notificationSocket"
 
 export default function BookingsHub() {
   const { toasts, showSuccess, showError, removeToast } = useToast()
+  const { t } = useI18n()
   const [search, setSearch] = useState("")
   const [upcoming, setUpcoming] = useState([])
-  const [formOpen, setFormOpen] = useState(false)
+  const [searchParams, setSearchParams] = useSearchParams()
+  const [formOpen, setFormOpen] = useState(searchParams.get("add") === "1")
 
   const {
     items,
@@ -39,6 +43,19 @@ export default function BookingsHub() {
     bookingAPI.upcoming({ days: 14 }).then((res) => setUpcoming(res.data?.data?.items || []))
   }, [items])
 
+  useEffect(() => {
+    return subscribeDomainEvents((message) => {
+      if (/Booking/i.test(String(message?.eventName || ""))) load()
+    })
+  }, [load])
+
+  useEffect(() => {
+    if (searchParams.get("add") === "1") {
+      setFormOpen(true)
+      setSearchParams({}, { replace: true })
+    }
+  }, [searchParams, setSearchParams])
+
   const handleFilter = (patch) => {
     const next = { ...filters, ...patch }
     setFilters(next)
@@ -46,33 +63,31 @@ export default function BookingsHub() {
   }
 
   return (
-    <div className="max-w-6xl mx-auto px-4 py-8">
-      {toasts.map((t) => (
-        <Toast key={t.id} type={t.type} message={t.message} onClose={() => removeToast(t.id)} />
+    <AppPage>
+      {toasts.map((toast) => (
+        <Toast key={toast.id} type={toast.type} message={toast.message} onClose={() => removeToast(toast.id)} />
       ))}
 
-      <Link to="/itineraries" className="inline-flex items-center text-sm text-muted-foreground hover:text-foreground mb-4">
-        <ArrowLeft className="h-4 w-4 mr-1" />
-        Back to trips
-      </Link>
+      <PageHeader
+        eyebrow={t("bookings.eyebrow")}
+        title={t("bookings.title")}
+        description={t("bookings.description")}
+        actions={
+          <TpButton type="button" variant="secondary" onClick={() => setFormOpen((v) => !v)}>
+            <Plus className="h-4 w-4" aria-hidden />
+            {t("bookings.addManual")}
+          </TpButton>
+        }
+      />
 
-      <header className="flex flex-wrap items-center justify-between gap-4 mb-6">
-        <div>
-          <h1 className="font-heading font-bold text-3xl flex items-center gap-2">
-            <Ticket className="h-8 w-8 text-primary" />
-            Booking Hub
-          </h1>
-          <p className="text-muted-foreground mt-1">Store and manage every reservation in one place.</p>
+      {dashboard ? (
+        <div className="mb-8 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <StatPill label={t("bookings.upcoming")} value={dashboard.upcoming ?? 0} />
+          <StatPill label={t("bookings.pending")} value={dashboard.pending ?? 0} />
+          <StatPill label={t("bookings.completed")} value={dashboard.completed ?? 0} />
+          <StatPill label={t("bookings.cancelled")} value={dashboard.cancelled ?? 0} />
         </div>
-        <button
-          type="button"
-          onClick={() => setFormOpen((v) => !v)}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-primary text-primary-foreground text-sm font-semibold"
-        >
-          <Plus className="h-4 w-4" />
-          Add booking
-        </button>
-      </header>
+      ) : null}
 
       <div className="space-y-6">
         <BookingDashboard stats={dashboard} />
@@ -87,21 +102,24 @@ export default function BookingsHub() {
             <BookingFilters filters={filters} onChange={handleFilter} />
 
             {formOpen ? (
-              <div className="rounded-xl border border-border p-4 bg-card">
-                <p className="text-sm font-semibold mb-3">Manual import — enter confirmation details</p>
+              <div className="rounded-2xl border border-[color:var(--tp-border)] p-4 bg-[color:var(--tp-surface)] shadow-[var(--tp-shadow-subtle)]">
+                <p className="text-sm font-semibold mb-3 flex items-center gap-2">
+                  <Ticket className="h-4 w-4 text-[color:var(--tp-ocean)]" aria-hidden />
+                  {t("bookings.manualImport")}
+                </p>
                 <BookingForm
                   saving={saving}
                   onSubmit={async (payload) => {
                     try {
                       if (!payload.tripId) {
-                        showError("Select a trip on the itinerary page or pass tripId when creating.")
+                        showError(t("bookings.selectTrip"))
                         return
                       }
                       await createBooking(payload)
-                      showSuccess("Booking saved")
+                      showSuccess(t("bookings.saved"))
                       setFormOpen(false)
                     } catch {
-                      showError("Could not save booking")
+                      showError(t("bookings.saveError"))
                     }
                   }}
                   onCancel={() => setFormOpen(false)}
@@ -110,29 +128,33 @@ export default function BookingsHub() {
             ) : null}
 
             {loading ? (
-              <p className="text-sm text-muted-foreground">Loading…</p>
-            ) : (
+              <p className="text-sm text-muted-foreground" role="status">{t("bookings.loading")}</p>
+            ) : items.length ? (
               <div className="grid sm:grid-cols-2 gap-3">
                 {items.map((b) => (
                   <BookingCard
                     key={b.id}
                     booking={b}
                     onDelete={(x) => {
-                      if (window.confirm("Delete booking?")) deleteBooking(x.id)
+                      if (window.confirm(t("bookings.deleteConfirm"))) deleteBooking(x.id)
                     }}
                   />
                 ))}
               </div>
+            ) : (
+              <p className="rounded-2xl border border-dashed border-[color:var(--tp-border)] bg-[color:var(--tp-surface)] px-4 py-8 text-sm text-muted-foreground">
+                Bookings made through TravelPlan appear here automatically. Reservations made on another website can be added with “Add a booking manually.”
+              </p>
             )}
             {error ? <p className="text-sm text-red-600">{error}</p> : null}
           </div>
 
-          <aside className="rounded-xl border border-border bg-card p-4 h-fit">
-            <h2 className="font-semibold text-lg mb-3">Upcoming</h2>
+          <aside className="rounded-2xl border border-[color:var(--tp-border)] bg-[color:var(--tp-surface)] p-5 h-fit shadow-[var(--tp-shadow-subtle)]">
+            <h2 className="tp-h3 mb-3">Coming up</h2>
             <UpcomingBookings items={upcoming} />
           </aside>
         </div>
       </div>
-    </div>
+    </AppPage>
   )
 }

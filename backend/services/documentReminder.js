@@ -21,6 +21,7 @@ function daysUntil(date, now = new Date()) {
 export async function runDocumentExpiryReminders(now = new Date()) {
   const docs = await TravelDocument.find({
     expiryDate: { $exists: true, $ne: null },
+    isDeleted: { $ne: true },
   })
     .select("userId tripId documentType title expiryDate")
     .lean()

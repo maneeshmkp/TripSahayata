@@ -8,12 +8,11 @@ import { useEffect } from "react"
 import { GITHUB_URL } from "../../constants/landing"
 
 const SITE = {
-  title: "TravelPlan — AI Travel Management Platform",
+  title: "Tripसहायता — Your AI Travel Companion",
   description:
-    "Plan trips with AI itineraries, Copilot, bookings, expenses, flight tracking, maps, weather, and a secure document vault. Built with MERN, Redis, BullMQ, and Docker.",
+    "Plan itineraries, organize bookings, track expenses, and use AI planning—all in one travel workspace.",
   url: typeof window !== "undefined" ? window.location.origin : "https://travelplan.app",
-  image:
-    "https://images.unsplash.com/photo-1488646953014-85cb44e25828?auto=format&fit=crop&w=1200&q=80",
+  image: "/branding/tripsahayata-og.png",
 }
 
 function upsertMeta(attr, key, content) {
@@ -43,7 +42,6 @@ export default function SeoHead({
   path = "/",
 } = {}) {
   useEffect(() => {
-    const prevTitle = document.title
     document.title = title
     const pageUrl = `${SITE.url}${path}`
 
@@ -52,7 +50,7 @@ export default function SeoHead({
     upsertLink("canonical", pageUrl)
 
     upsertMeta("property", "og:type", "website")
-    upsertMeta("property", "og:site_name", "TravelPlan")
+    upsertMeta("property", "og:site_name", "Tripसहायता")
     upsertMeta("property", "og:title", title)
     upsertMeta("property", "og:description", description)
     upsertMeta("property", "og:url", pageUrl)
@@ -74,7 +72,7 @@ export default function SeoHead({
     script.textContent = JSON.stringify({
       "@context": "https://schema.org",
       "@type": "SoftwareApplication",
-      name: "TravelPlan",
+      name: "Tripसहायता",
       applicationCategory: "TravelApplication",
       operatingSystem: "Web",
       description,
@@ -83,9 +81,7 @@ export default function SeoHead({
       offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
     })
 
-    return () => {
-      document.title = prevTitle
-    }
+    return () => {}
   }, [title, description, path])
 
   return null

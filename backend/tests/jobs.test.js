@@ -55,6 +55,9 @@ describe("Background job architecture", () => {
     assert.ok(queues.includes(QUEUE_NAMES.CLEANUP_REDIS))
     assert.ok(queues.includes(QUEUE_NAMES.CLEANUP_LOGS))
     assert.ok(queues.includes(QUEUE_NAMES.CLEANUP_UPLOADS))
+    assert.ok(queues.includes(QUEUE_NAMES.DOCUMENT_TRASH_PURGE))
+    assert.ok(queues.includes(QUEUE_NAMES.DOCUMENT_IMPORT_PURGE))
+    assert.ok(queues.includes(QUEUE_NAMES.PREMIUM_LIFECYCLE))
     for (const s of REPEAT_SCHEDULES) {
       assert.ok(s.jobId, "stable jobId required")
       assert.ok(s.every > 0)

@@ -12,12 +12,23 @@ export const DOMAIN_EVENTS = Object.freeze({
   EXPENSE_DELETED: "ExpenseDeleted",
   DOCUMENT_UPLOADED: "DocumentUploaded",
   DOCUMENT_DELETED: "DocumentDeleted",
+  DOCUMENT_IMPORT_STARTED: "DocumentImportStarted",
+  DOCUMENT_EXTRACTION_SUCCEEDED: "DocumentExtractionSucceeded",
+  DOCUMENT_EXTRACTION_FAILED: "DocumentExtractionFailed",
+  DOCUMENT_DUPLICATE_DETECTED: "DocumentDuplicateDetected",
+  DOCUMENT_SAVED: "DocumentSaved",
+  DESTINATION_DISCOVERED: "DestinationDiscovered",
+  ITINERARY_PLANNING_STARTED: "ItineraryPlanningStarted",
+  EXTERNAL_PROVIDER_LINK_CLICKED: "ExternalProviderLinkClicked",
   NOTIFICATION_CREATED: "NotificationCreated",
   WEATHER_UPDATED: "WeatherUpdated",
   FLIGHT_STATUS_CHANGED: "FlightStatusChanged",
   AI_ITINERARY_GENERATED: "AIItineraryGenerated",
   BUDGET_EXCEEDED: "BudgetExceeded",
   ROLE_CHANGED: "RoleChanged",
+  PAYMENT_CREATED: "PaymentCreated",
+  PAYMENT_SUCCEEDED: "PaymentSucceeded",
+  PAYMENT_ENTITLEMENT_ACTIVATED: "PaymentEntitlementActivated",
 })
 
 export default DOMAIN_EVENTS

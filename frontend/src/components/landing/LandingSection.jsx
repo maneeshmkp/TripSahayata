@@ -8,7 +8,7 @@ export function LandingSection({ id, eyebrow, title, lead, children, className =
         {(eyebrow || title || lead) && (
           <header className="mx-auto mb-12 max-w-3xl text-center md:mb-16">
             {eyebrow ? (
-              <p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.2em] text-primary">{eyebrow}</p>
+              <p className="mb-3 text-xs font-semibold text-primary">{eyebrow}</p>
             ) : null}
             {title ? <h2 className="type-section-heading text-foreground">{title}</h2> : null}
             {lead ? <p className="type-lead mt-4">{lead}</p> : null}

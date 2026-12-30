@@ -1,7 +1,8 @@
+import "./config/loadEnv.js"
 import express from "express"
 import cors from "cors"
 import cookieParser from "cookie-parser"
-import dotenv from "dotenv"
+import mongoose from "mongoose"
 import connectDB from "./config/db.js"
 import errorHandler from "./middlewares/errorHandler.js"
 import { requestLogger, metricsMiddleware, logStartup } from "./middlewares/requestMetrics.js"
@@ -15,10 +16,30 @@ import {
 import { globalApiRateLimiter } from "./middlewares/rateLimiter.js"
 import { getPublicHealth, getLiveness } from "./controllers/monitoringController.js"
 import apiRouter from "./routes/apiRouter.js"
+import paymentWebhookRoutes from "./routes/paymentWebhooks.js"
+import bookingWebhookRoutes from "./routes/bookingWebhooks.js"
 import { mountSwagger } from "./config/swagger.js"
 import { corsOriginDelegate } from "./config/corsOrigins.js"
+import { emailLogoFilePath } from "./services/email/emailBrand.js"
 
-dotenv.config()
+function isPaymentWebhookPath(req) {
+  const p = req.path || ""
+  return (
+    p === "/api/v1/payments/webhooks" ||
+    p.startsWith("/api/v1/payments/webhooks/") ||
+    p === "/api/payments/webhooks" ||
+    p.startsWith("/api/payments/webhooks/")
+  )
+}
+
+function isBookingWebhookPath(req) {
+  const p = req.path || ""
+  return p === "/api/webhooks/bookings" || p.startsWith("/api/webhooks/bookings/")
+}
+
+function isRawWebhookPath(req) {
+  return isPaymentWebhookPath(req) || isBookingWebhookPath(req)
+}
 
 connectDB()
 
@@ -42,6 +63,8 @@ app.use(
       "X-CSRF-Token",
       "X-XSRF-Token",
       "X-Device-Id",
+      "Idempotency-Key",
+      "X-Idempotency-Key",
     ],
     exposedHeaders: ["X-API-Version", "X-Request-Id", "X-RateLimit-Limit", "X-RateLimit-Remaining"],
   }),
@@ -50,12 +73,72 @@ app.use(
 app.use(securityHeaders())
 app.use(cookieParser())
 
-app.use(express.json({ limit: "10mb" }))
+/**
+ * Payment webhooks need the raw body for future Razorpay signature verification.
+ * Applied only to webhook paths — does not change global JSON parsing.
+ */
+app.use((req, res, next) => {
+  if (!isRawWebhookPath(req)) return next()
+  express.raw({ type: "application/json", limit: "1mb" })(req, res, (err) => {
+    if (err) return next(err)
+    if (Buffer.isBuffer(req.body)) {
+      req.rawBody = req.body
+      try {
+        const text = req.body.toString("utf8")
+        req.body = text ? JSON.parse(text) : {}
+      } catch {
+        req.body = {}
+      }
+    }
+    return next()
+  })
+})
+
+app.use((req, res, next) => {
+  if (isRawWebhookPath(req)) return next()
+  return express.json({ limit: "10mb" })(req, res, next)
+})
 app.use(express.urlencoded({ extended: true }))
 app.use(noSqlSanitize())
 app.use(hardenParams())
 app.use(sanitizeInputs)
-app.use(csrfProtection)
+app.use((req, res, next) => {
+  if (isRawWebhookPath(req)) return next()
+  return csrfProtection(req, res, next)
+})
+
+/** Webhooks mounted before versioned apiRouter auth surface */
+app.use("/api/v1/payments/webhooks", paymentWebhookRoutes)
+app.use("/api/payments/webhooks", paymentWebhookRoutes)
+app.use("/api/webhooks/bookings", bookingWebhookRoutes)
+
+app.use((req, res, next) => {
+  const path = req.path || ""
+  if (
+    path === "/" ||
+    path === "/health" ||
+    path.startsWith("/health/") ||
+    path.startsWith("/docs") ||
+    !path.startsWith("/api")
+  ) {
+    return next()
+  }
+  if (mongoose.connection.readyState === 1) return next()
+  return res.status(503).json({
+    success: false,
+    code: "DATABASE_UNAVAILABLE",
+    message: "Database is temporarily unavailable. Please try again in a moment.",
+  })
+})
+
+app.get("/branding/tripsahayata-logo.png", (_req, res) => {
+  res.setHeader("Content-Type", "image/png")
+  res.setHeader("Cache-Control", "public, max-age=86400")
+  res.setHeader("X-Content-Type-Options", "nosniff")
+  res.sendFile(emailLogoFilePath(), (err) => {
+    if (err && !res.headersSent) res.status(404).end()
+  })
+})
 
 app.use(globalApiRateLimiter)
 app.use(metricsMiddleware)

@@ -1,45 +1,53 @@
 "use client"
+import { useFx } from "../../context/FxContext"
 
 import { Link } from "react-router-dom"
+import { CalendarCheck, CheckCircle2, CircleDashed, Clock, XCircle } from "lucide-react"
 import { bookingTypeMeta, formatBookingDate } from "../../constants/bookingTypes"
-import { formatMoney } from "../../utils/budgetCalculations"
+import { bookingRouteLabel, bookingReferenceLabel } from "../../utils/bookingPresentation"
+import StatusBadge from "../ui/StatusBadge"
 
-const statusTone = {
-  upcoming: "bg-blue-50 text-blue-800 border-blue-200 dark:bg-blue-950/40 dark:text-blue-200 dark:border-blue-900",
-  confirmed: "bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-200 dark:border-emerald-900",
-  pending: "bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/40 dark:text-amber-200 dark:border-amber-900",
-  cancelled: "bg-red-50 text-red-700 border-red-200 dark:bg-red-950/40 dark:text-red-300 dark:border-red-900",
-  completed: "bg-muted text-muted-foreground border-border",
+const STATUS = {
+  upcoming: { tone: "info", icon: CalendarCheck, label: "Upcoming" },
+  confirmed: { tone: "success", icon: CheckCircle2, label: "Confirmed" },
+  pending: { tone: "warning", icon: Clock, label: "Pending" },
+  cancelled: { tone: "danger", icon: XCircle, label: "Cancelled" },
+  completed: { tone: "neutral", icon: CircleDashed, label: "Completed" },
 }
 
 export default function BookingCard({ booking, compact = false, onEdit, onDelete }) {
+  const { formatDisplay } = useFx()
   const meta = bookingTypeMeta(booking.bookingType)
-  const tone = statusTone[booking.status] || statusTone.confirmed
+  const status = STATUS[booking.status] || STATUS.pending
 
   return (
-    <article className="rounded-xl border border-border bg-card p-4 shadow-sm hover:shadow-md transition-shadow min-w-0">
+    <article className="tp-card tp-card-interactive min-w-0 p-4">
       <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
-        <div className="flex flex-wrap items-center gap-2 min-w-0">
-          <span className="text-sm shrink-0" aria-hidden>
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-muted text-base" aria-hidden>
             {meta.icon}
           </span>
-          <span className="text-xs font-medium text-muted-foreground">{meta.label}</span>
-          <span
-            className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide whitespace-nowrap ${tone}`}
-          >
-            {booking.status}
-          </span>
+          <span className="text-sm font-medium text-muted-foreground">{meta.label}</span>
+          <StatusBadge tone={status.tone} icon={status.icon}>
+            {status.label}
+          </StatusBadge>
         </div>
         {booking.price > 0 ? (
-          <p className="text-sm font-semibold text-foreground tabular-nums shrink-0 ml-auto">
-            {formatMoney(booking.price, booking.currency)}
+          <p className="ml-auto shrink-0 text-base font-semibold tabular-nums text-foreground">
+            {formatDisplay(booking.price, booking.currency).label}
           </p>
         ) : null}
       </div>
 
-      <h3 className="mt-2 font-semibold text-foreground text-base break-words leading-snug">
+      <h3 className="mt-3 break-words text-[1.0625rem] font-semibold leading-snug text-foreground">
         {booking.provider || "Booking"}
       </h3>
+      {bookingRouteLabel(booking) ? (
+        <p className="mt-1 text-sm font-medium text-foreground">{bookingRouteLabel(booking)}</p>
+      ) : null}
+      {booking.flightNumber || booking.transportNumber ? (
+        <p className="text-xs text-muted-foreground">{booking.flightNumber || booking.transportNumber}</p>
+      ) : null}
 
       {!compact && (booking.bookingReference || booking.confirmationNumber) ? (
         <p className="text-xs text-muted-foreground mt-1 break-all">
@@ -47,19 +55,33 @@ export default function BookingCard({ booking, compact = false, onEdit, onDelete
         </p>
       ) : null}
 
-      <p className="text-xs text-muted-foreground mt-1.5">{formatBookingDate(booking.primaryDate)}</p>
+      <p className="mt-1.5 text-sm text-muted-foreground">{formatBookingDate(booking.primaryDate)}</p>
+      {bookingReferenceLabel(booking) ? (
+        <p className="mt-1 text-sm font-medium text-foreground">{bookingReferenceLabel(booking)}</p>
+      ) : null}
 
-      <div className="mt-3 pt-3 border-t border-border/60 flex flex-wrap items-center gap-x-3 gap-y-1">
-        <Link to={`/bookings/${booking.id}`} className="text-xs font-medium text-primary hover:underline">
+      <div className="mt-3 flex flex-wrap items-center gap-1 border-t border-border pt-2">
+        <Link
+          to={`/bookings/${booking.id}`}
+          className="-ml-2 inline-flex min-h-11 items-center rounded-lg px-2 text-sm font-semibold text-primary hover:bg-primary/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
           View details
         </Link>
         {onEdit ? (
-          <button type="button" onClick={() => onEdit(booking)} className="text-xs text-muted-foreground hover:text-foreground">
+          <button
+            type="button"
+            onClick={() => onEdit(booking)}
+            className="inline-flex min-h-11 items-center rounded-lg px-2 text-sm font-medium text-foreground hover:bg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
             Edit
           </button>
         ) : null}
         {onDelete ? (
-          <button type="button" onClick={() => onDelete(booking)} className="text-xs text-red-600 hover:underline">
+          <button
+            type="button"
+            onClick={() => onDelete(booking)}
+            className="ml-auto inline-flex min-h-11 items-center rounded-lg px-2 text-sm font-medium text-destructive hover:bg-danger-soft focus:outline-none focus-visible:ring-2 focus-visible:ring-destructive"
+          >
             Delete
           </button>
         ) : null}

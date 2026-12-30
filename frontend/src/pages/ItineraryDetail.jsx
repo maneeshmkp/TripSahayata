@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect, useMemo, lazy, Suspense } from "react"
+import { useState, useEffect, useMemo, useRef, lazy, Suspense } from "react"
 import { useParams, useNavigate, Link, useLocation } from "react-router-dom"
 import { MapPin, Loader2 } from "lucide-react"
 import { itineraryAPI, recommendationAPI, aiAPI } from "../services/api"
@@ -19,14 +19,20 @@ import TripHero from "../components/workspace/TripHero"
 import WorkspaceNav from "../components/workspace/WorkspaceNav"
 import MobileTabBar from "../components/workspace/MobileTabBar"
 import TripRightSidebar from "../components/workspace/TripRightSidebar"
-import FloatingAiButton from "../components/workspace/FloatingAiButton"
 import TabSkeleton from "../components/workspace/TabSkeleton"
-import { tabFromHash } from "../components/workspace/workspaceConfig"
+import { deriveTripStatus, featuredDayNumber, tabFromHash } from "../components/workspace/workspaceConfig"
+import { useTravelMode } from "../hooks/useTravelMode"
+import { subscribeDomainEvents, subscribeTripRoom } from "../services/notificationSocket"
+import { applyVisitStatus } from "../utils/tripMemories"
+import { isSharedTripUpdate } from "../utils/travelMode"
+
+const SHARED_UPDATE_DEBOUNCE_MS = 1500
 
 const LOGIN_SAVE_MESSAGE = "Please log in to save itineraries"
 
 // Lazy-load each tab so only the active module's chunk is downloaded.
 const OverviewTab = lazy(() => import("../components/workspace/tabs/OverviewTab"))
+const TravelModeTab = lazy(() => import("../components/workspace/tabs/TravelModeTab"))
 const ScheduleTab = lazy(() => import("../components/workspace/tabs/ScheduleTab"))
 const TransportTab = lazy(() => import("../components/workspace/tabs/TransportTab"))
 const BookingsTab = lazy(() => import("../components/workspace/tabs/BookingsTab"))
@@ -35,14 +41,19 @@ const DocumentsTab = lazy(() => import("../components/workspace/tabs/DocumentsTa
 const AiTab = lazy(() => import("../components/workspace/tabs/AiTab"))
 const MapTab = lazy(() => import("../components/workspace/tabs/MapTab"))
 const InsightsTab = lazy(() => import("../components/workspace/tabs/InsightsTab"))
+const MemoriesTab = lazy(() => import("../components/workspace/tabs/MemoriesTab"))
+const StoryTab = lazy(() => import("../components/workspace/tabs/StoryTab"))
 
 const TAB_COMPONENTS = {
   overview: OverviewTab,
+  travel: TravelModeTab,
   schedule: ScheduleTab,
   transport: TransportTab,
   bookings: BookingsTab,
   finance: FinanceTab,
   documents: DocumentsTab,
+  memories: MemoriesTab,
+  story: StoryTab,
   ai: AiTab,
   map: MapTab,
   insights: InsightsTab,
@@ -53,7 +64,7 @@ const ItineraryDetail = () => {
   const navigate = useNavigate()
   const location = useLocation()
   const { isAuthenticated } = useAuth()
-  const { openAskAiWithTrip, mapFocus } = useAskAi()
+  const { openAskAiWithTrip, mapFocus, registerTripBridge } = useAskAi()
   const { toasts, showSuccess, showError, removeToast } = useToast()
 
   const [itinerary, setItinerary] = useState(null)
@@ -95,14 +106,48 @@ const ItineraryDetail = () => {
     if (mapped) setActiveTab(mapped)
   }, [location.hash])
 
+  // Open Travel Mode by default while the trip is in progress, unless a tab was deep-linked.
+  const autoTravelRef = useRef(false)
   useEffect(() => {
-    if (mapFocus) {
-      setActiveTab("map")
-      setTimeout(() => {
-        document.getElementById("trip-map")?.scrollIntoView({ behavior: "smooth", block: "center" })
-      }, 150)
-    }
+    if (autoTravelRef.current || !itinerary || !isAuthenticated) return
+    autoTravelRef.current = true
+    if (!tabFromHash(location.hash) && deriveTripStatus(itinerary).key === "active") setActiveTab("travel")
+  }, [itinerary, isAuthenticated, location.hash])
+
+  const tripStatusKey = itinerary ? deriveTripStatus(itinerary).key : null
+  const travelMode = useTravelMode(id, {
+    enabled: Boolean(isAuthenticated && itinerary && (activeTab === "travel" || tripStatusKey !== "completed")),
+    poll: activeTab === "travel",
+  })
+
+  useEffect(() => {
+    if (!mapFocus) return undefined
+    setActiveTab("map")
+    const timer = setTimeout(() => {
+      document.getElementById("trip-map")?.scrollIntoView({ behavior: "smooth", block: "center" })
+    }, 150)
+    return () => clearTimeout(timer)
   }, [mapFocus])
+
+  // Collaborators' itinerary edits arrive on the trip room; the server checks access before joining.
+  const sharedRefreshRef = useRef(null)
+  sharedRefreshRef.current = refreshItinerary
+  const hasItinerary = Boolean(itinerary)
+  useEffect(() => {
+    if (!id || !isAuthenticated || !hasItinerary) return undefined
+    const leave = subscribeTripRoom(id)
+    let timer = null
+    const unsubscribe = subscribeDomainEvents((message) => {
+      if (!isSharedTripUpdate(message, id)) return
+      clearTimeout(timer)
+      timer = setTimeout(() => sharedRefreshRef.current?.(), SHARED_UPDATE_DEBOUNCE_MS)
+    })
+    return () => {
+      clearTimeout(timer)
+      unsubscribe()
+      leave()
+    }
+  }, [id, isAuthenticated, hasItinerary])
 
   const {
     forecastByDay,
@@ -149,20 +194,8 @@ const ItineraryDetail = () => {
     const fetchItinerary = async () => {
       try {
         const response = await itineraryAPI.getById(id)
-        let data = response.data.data
+        const data = response.data.data
         setItinerary(data)
-
-        if (!data?.coverImage?.url) {
-          try {
-            const refresh = await itineraryAPI.refreshCoverImage(id)
-            if (refresh.data?.data?.itinerary) {
-              data = refresh.data.data.itinerary
-              setItinerary(data)
-            }
-          } catch {
-            /* fallback image will show in UI */
-          }
-        }
 
         setSimilarLoading(true)
         try {
@@ -267,6 +300,26 @@ const ItineraryDetail = () => {
       showError(err?.response?.data?.message || err?.response?.data?.error || "Could not optimize this trip")
     } finally {
       setOptimizeLoading(false)
+    }
+  }
+
+  const handleSetVisit = async (activity, status) => {
+    if (!id || !activity?._id) return
+    if (!canEdit) {
+      showError(isAuthenticated ? "You need edit access to update this place" : "Log in to mark a place as visited")
+      return
+    }
+    const previous = itinerary
+    setItinerary(applyVisitStatus(itinerary, activity._id, status))
+    setScheduleAdjustId(activity._id)
+    try {
+      const res = await itineraryAPI.setActivityVisit(id, activity._id, status)
+      if (res.data?.data) setItinerary(res.data.data)
+    } catch (err) {
+      setItinerary(previous)
+      showError(err?.response?.data?.message || "Couldn't mark this place as visited.")
+    } finally {
+      setScheduleAdjustId(null)
     }
   }
 
@@ -404,23 +457,28 @@ const ItineraryDetail = () => {
     })
   }
 
+  const refreshRef = useRef(refreshItinerary)
+  refreshRef.current = refreshItinerary
+
+  useEffect(() => {
+    if (!itinerary) return undefined
+    return registerTripBridge({
+      itineraryId: id,
+      snapshot: itineraryToAiSnapshot(itinerary),
+      onRefresh: () => refreshRef.current?.(),
+    })
+  }, [id, itinerary, registerTripBridge])
+
   const firstDayWeather = forecastByDay?.size ? Array.from(forecastByDay.entries())[0][1] : null
 
   // Derive "today" activities for the slim sidebar (no extra fetch).
+  const travelModeData = travelMode.data
   const todayActivities = useMemo(() => {
     if (!itinerary?.days?.length) return []
-    let n = 1
-    if (itinerary.startDate) {
-      const start = new Date(itinerary.startDate)
-      start.setHours(0, 0, 0, 0)
-      const now = new Date()
-      now.setHours(0, 0, 0, 0)
-      const diff = Math.floor((now - start) / 86400000) + 1
-      n = Math.min(Math.max(diff, 1), itinerary.totalDays || itinerary.days.length)
-    }
+    const n = featuredDayNumber(itinerary, travelModeData)
     const day = itinerary.days.find((d) => d.dayNumber === n) || itinerary.days[0]
     return day?.activities || []
-  }, [itinerary])
+  }, [itinerary, travelModeData])
 
   const ctx = {
     id,
@@ -462,6 +520,7 @@ const ItineraryDetail = () => {
     // schedule
     scheduleAdjustId,
     handleAdjustActivity,
+    handleSetVisit,
     handleOptimizeTrip,
     optimizeLoading,
     // ai + export
@@ -477,6 +536,8 @@ const ItineraryDetail = () => {
     // insights
     similarItineraries,
     similarLoading,
+    // travel mode (one fetch shared by the Travel tab, Overview strip, and sidebar)
+    travelMode,
   }
 
   if (loading) {
@@ -512,7 +573,7 @@ const ItineraryDetail = () => {
   const ActiveTab = TAB_COMPONENTS[activeTab] || OverviewTab
 
   return (
-    <div className="min-h-screen bg-background pb-20 lg:pb-0">
+    <div className="min-h-screen bg-background pb-[calc(5rem+env(safe-area-inset-bottom))] lg:pb-0">
       {toasts.map((toast) => (
         <Toast key={toast.id} type={toast.type} message={toast.message} onClose={() => removeToast(toast.id)} />
       ))}
@@ -546,19 +607,21 @@ const ItineraryDetail = () => {
             </Suspense>
           </main>
 
+          {activeTab === "story" ? null : (
           <TripRightSidebar
             itinerary={itinerary}
             currency={currency}
             forecastByDay={forecastByDay}
             weatherLoading={weatherLoading}
             todayActivities={todayActivities}
+            travelModeData={travelModeData}
             onAskAi={() => askAi("")}
             onGoTo={changeTab}
           />
+          )}
         </div>
       </div>
 
-      <FloatingAiButton onClick={() => askAi("")} />
       <MobileTabBar activeTab={activeTab} onChange={changeTab} />
     </div>
   )

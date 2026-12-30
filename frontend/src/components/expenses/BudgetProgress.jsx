@@ -1,12 +1,14 @@
+import { useFx } from "../../context/FxContext"
 import { getBudgetBarColor, getBudgetSummaryMessage } from "./expenseUtils"
 
 export default function BudgetProgress({ budget, currency }) {
+  const { formatDisplay } = useFx()
   if (!budget || budget.planned <= 0) return null
 
   const { percentUsed } = budget
   const barWidth = percentUsed != null ? Math.min(100, percentUsed) : 0
   const barColor = getBudgetBarColor(percentUsed)
-  const message = getBudgetSummaryMessage(budget, currency)
+  const message = getBudgetSummaryMessage(budget, currency, (amount, code) => formatDisplay(amount, code).label)
 
   return (
     <div className="space-y-2">

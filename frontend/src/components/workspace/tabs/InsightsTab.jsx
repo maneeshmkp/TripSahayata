@@ -1,42 +1,45 @@
 "use client"
 
 import { Link } from "react-router-dom"
-import { MapPin, Loader2, Tag, Star, BarChart3, ArrowUpRight } from "lucide-react"
+import { MapPin, Tag, Star, BarChart3, ArrowUpRight } from "lucide-react"
+import { CardSkeleton } from "../../ui/Skeleton"
 import ItineraryReviews from "../../ItineraryReviews"
 import DestinationHeroImage from "../../DestinationHeroImage"
 import CollapsibleSection from "../CollapsibleSection"
+import { useI18n } from "../../../context/I18nContext"
 
 export default function InsightsTab({ ctx }) {
   const { id, itinerary, similarItineraries, similarLoading, isAuthenticated } = ctx
+  const { t } = useI18n()
 
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="font-heading font-semibold text-xl">Insights</h2>
-        <p className="text-sm text-muted-foreground">Highlights, reviews, ratings and analytics for this trip.</p>
+        <h2 className="tp-h2">{t("workspace.insights")}</h2>
+        <p className="mt-1 text-[0.9375rem] text-muted-foreground">{t("workspace.insightsLead")}</p>
       </div>
 
       {/* Travel analytics cross-link */}
       <Link
         to="/analytics"
-        className="flex items-center justify-between gap-3 rounded-xl border border-primary/20 bg-gradient-to-r from-primary/5 to-secondary/5 p-4 hover:border-primary/40 transition-colors"
+        className="tp-card tp-card-interactive flex items-center justify-between gap-3 p-4 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <div className="flex items-center gap-3">
-          <div className="rounded-lg bg-primary/10 p-2">
-            <BarChart3 className="h-5 w-5 text-primary" />
-          </div>
+          <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+            <BarChart3 className="h-5 w-5" aria-hidden />
+          </span>
           <div>
-            <p className="font-semibold text-sm">Personal Travel Analytics</p>
-            <p className="text-xs text-muted-foreground">Travel score, achievements, heatmap and AI recommendations.</p>
+            <p className="text-base font-semibold text-foreground">Your travel analytics</p>
+            <p className="text-sm text-muted-foreground">Travel score, achievements, heatmap and recommendations across all trips.</p>
           </div>
         </div>
-        <ArrowUpRight className="h-4 w-4 text-primary" />
+        <ArrowUpRight className="h-5 w-5 shrink-0 text-primary" aria-hidden />
       </Link>
 
       {/* Highlights */}
       {itinerary.highlights && itinerary.highlights.length > 0 ? (
-        <div id="highlights" className="bg-card border border-border/60 rounded-xl p-5 shadow-sm">
-          <h3 className="font-heading font-semibold text-lg mb-4 flex items-center gap-2">
+        <div id="highlights" className="tp-card p-5">
+          <h3 className="tp-h3 mb-4 flex items-center gap-2">
             <Star className="h-4 w-4 text-secondary" />
             Highlights
           </h3>
@@ -53,8 +56,8 @@ export default function InsightsTab({ ctx }) {
 
       {/* Tags */}
       {itinerary.tags && itinerary.tags.length > 0 ? (
-        <div className="bg-card border border-border/60 rounded-xl p-5 shadow-sm">
-          <h3 className="font-heading font-semibold text-lg mb-4">Tags</h3>
+        <div className="tp-card p-5">
+          <h3 className="tp-h3 mb-4">Tags</h3>
           <div className="flex flex-wrap gap-2">
             {itinerary.tags.map((tag, index) => (
               <span
@@ -77,12 +80,14 @@ export default function InsightsTab({ ctx }) {
       </CollapsibleSection>
 
       {/* Similar trips */}
-      <div id="similar" className="bg-card border border-border/60 rounded-xl p-5 shadow-sm">
-        <h3 className="font-heading font-semibold text-lg mb-4">Similar itineraries</h3>
+      <div id="similar" className="tp-card p-5">
+        <h3 className="tp-h3 mb-4">Similar itineraries</h3>
         {similarLoading ? (
-          <div className="text-center py-4">
-            <Loader2 className="h-6 w-6 animate-spin text-primary mx-auto mb-2" />
-            <p className="text-sm text-muted-foreground">Loading suggestions…</p>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3" role="status" aria-live="polite">
+            <span className="sr-only">Loading similar trips…</span>
+            {[0, 1, 2].map((key) => (
+              <CardSkeleton key={key} />
+            ))}
           </div>
         ) : similarItineraries.length > 0 ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -90,7 +95,7 @@ export default function InsightsTab({ ctx }) {
               <Link
                 key={similar._id}
                 to={`/itineraries/${similar._id}`}
-                className="block border border-border rounded-xl overflow-hidden hover:shadow-md transition-shadow group"
+                className="tp-card tp-card-interactive group block overflow-hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <DestinationHeroImage
                   itinerary={similar}
@@ -101,15 +106,15 @@ export default function InsightsTab({ ctx }) {
                   heightClass="h-28"
                   roundedClass="rounded-t-xl"
                   badge={
-                    <span className="absolute top-2 right-2 rounded-full bg-primary text-primary-foreground text-[10px] px-2 py-0.5 font-semibold shadow">
+                    <span className="absolute top-2 right-2 rounded-full bg-primary text-primary-foreground text-xs px-2 py-0.5 font-semibold shadow">
                       {similar.numberOfNights} nights
                     </span>
                   }
                 />
                 <div className="p-3">
-                  <h4 className="font-medium text-card-foreground mb-1 line-clamp-2">{similar.title}</h4>
+                  <h4 className="mb-1 line-clamp-2 text-base font-semibold text-foreground group-hover:text-primary">{similar.title}</h4>
                   <div className="flex items-center text-sm text-muted-foreground">
-                    <MapPin className="h-3 w-3 mr-1 shrink-0" />
+                    <MapPin className="mr-1 h-3.5 w-3.5 shrink-0" aria-hidden />
                     <span className="truncate">{similar.destination}</span>
                   </div>
                 </div>

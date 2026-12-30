@@ -9,6 +9,7 @@ import {
 import { normalizeDestination } from "../utils/geocodingQueryBuilder.js"
 import { logWeather } from "../logger/index.js"
 import { recordDomainEvent } from "./monitoring/metricsStore.js"
+import { fetchWithTimeout } from "./discovery/providerHttp.js"
 
 const GEO_URL = "https://api.openweathermap.org/geo/1.0/direct"
 const FORECAST_URL = "https://api.openweathermap.org/data/2.5/forecast"
@@ -59,7 +60,7 @@ function addDays(dateStr, offset) {
 }
 
 async function fetchJson(url) {
-  const res = await fetch(url)
+  const res = await fetchWithTimeout(url, { timeoutMs: 8000, retries: 1 })
   const text = await res.text()
   if (!res.ok) {
     let message = `Weather API error (${res.status})`
@@ -111,7 +112,7 @@ async function geocodeQuery(query) {
 /**
  * @param {string} destination
  */
-async function geocodeDestination(destination) {
+export async function geocodeDestination(destination) {
   const key = process.env.OPENWEATHER_API_KEY?.trim()
   if (!key) return { place: null, demoReason: null }
 

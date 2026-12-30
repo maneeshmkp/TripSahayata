@@ -15,7 +15,7 @@ export default function BoardingTimeline({ flight }) {
         {steps.map((s, i) => (
           <div key={i} className="flex-1">
             <div className={`h-1.5 rounded-full ${s.done ? "bg-primary" : "bg-muted"}`} />
-            <p className="text-[10px] mt-1 text-muted-foreground truncate">{s.label}</p>
+            <p className="text-xs mt-1 text-muted-foreground truncate">{s.label}</p>
           </div>
         ))}
       </div>

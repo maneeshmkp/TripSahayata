@@ -20,7 +20,7 @@ export default function DelayBanner({ flight }) {
 
 export function LiveStatusBadge({ status }) {
   return (
-    <span className={`text-[10px] uppercase font-bold px-2 py-0.5 rounded-full ${statusBadgeClass(status)}`}>
+    <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${statusBadgeClass(status)}`}>
       {status}
     </span>
   )

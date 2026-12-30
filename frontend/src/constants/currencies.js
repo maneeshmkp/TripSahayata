@@ -9,6 +9,7 @@ export const CURRENCY_OPTIONS = [
   { code: "AUD", label: "Australian Dollar (AUD)", symbol: "A$" },
   { code: "CAD", label: "Canadian Dollar (CAD)", symbol: "C$" },
   { code: "JPY", label: "Japanese Yen (JPY)", symbol: "¥" },
+  { code: "CHF", label: "Swiss Franc (CHF)", symbol: "CHF" },
   { code: "THB", label: "Thai Baht (THB)", symbol: "฿" },
 ]
 

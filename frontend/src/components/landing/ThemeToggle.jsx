@@ -32,7 +32,7 @@ function applyTheme(mode) {
   }
 }
 
-export default function ThemeToggle({ className = "" }) {
+export default function ThemeToggle({ className = "", variant = "icon" }) {
   const [mode, setMode] = useState("light")
 
   useEffect(() => {
@@ -51,7 +51,7 @@ export default function ThemeToggle({ className = "" }) {
     <button
       type="button"
       onClick={toggle}
-      className={`inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border/80 bg-background/70 text-foreground backdrop-blur-md transition hover:bg-muted/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring ${className}`}
+      className={`inline-flex h-11 w-11 items-center justify-center rounded-lg border border-border/80 bg-background/70 text-foreground backdrop-blur-md transition hover:bg-muted/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring ${className}`}
       aria-label={mode === "dark" ? "Switch to light mode" : "Switch to dark mode"}
       title={mode === "dark" ? "Light mode" : "Dark mode"}
     >

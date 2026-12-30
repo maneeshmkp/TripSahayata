@@ -3,19 +3,7 @@
 import { Link } from "react-router-dom"
 import { X } from "lucide-react"
 import { useNotificationRealtime } from "../../context/NotificationRealtimeContext"
-
-function actionPath(actionUrl) {
-  if (!actionUrl) return "/notifications"
-  try {
-    if (actionUrl.startsWith("http")) {
-      const u = new URL(actionUrl)
-      return `${u.pathname}${u.search}${u.hash}` || "/notifications"
-    }
-  } catch {
-    /* fall through */
-  }
-  return actionUrl.startsWith("/") ? actionUrl : `/${actionUrl}`
-}
+import { notificationPath } from "../../utils/notificationPath"
 
 export default function NotificationLiveToasts() {
   const { liveToasts, dismissToast } = useNotificationRealtime()
@@ -40,7 +28,7 @@ export default function NotificationLiveToasts() {
               <p className="text-sm font-semibold text-foreground line-clamp-1">{t.title}</p>
               <p className="mt-0.5 text-xs text-muted-foreground line-clamp-2">{t.message}</p>
               <Link
-                to={actionPath(t.actionUrl)}
+                to={notificationPath(t) || "/notifications"}
                 onClick={() => dismissToast(t.id)}
                 className="mt-1.5 inline-block text-xs font-medium text-primary hover:underline"
               >

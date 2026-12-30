@@ -163,8 +163,8 @@ export const generatePersonalizedItinerary = async (req, res) => {
     }
 
     const nights = numberOfNights != null ? Number(numberOfNights) : 3
-    if (!Number.isFinite(nights) || nights < 1 || nights > 14) {
-      return badRequest(res, "numberOfNights must be between 1 and 14")
+    if (!Number.isInteger(nights) || nights < 1 || nights > 14) {
+      return badRequest(res, "numberOfNights must be a whole number from 1 to 14")
     }
 
     const result = await aiGeneratePersonalizedItinerary({

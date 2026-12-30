@@ -1,36 +1,52 @@
 import { Link } from "react-router-dom"
-import { MapPin, Mail, Github, Linkedin } from "lucide-react"
-import { CONTACT_EMAIL, GITHUB_URL, LINKEDIN_URL } from "../constants/landing"
+import { Mail, Github, Linkedin, Twitter, Instagram, Facebook } from "lucide-react"
+import {
+  CONTACT_EMAIL,
+  FACEBOOK_URL,
+  GITHUB_URL,
+  INSTAGRAM_URL,
+  LINKEDIN_URL,
+  TWITTER_URL,
+} from "../constants/landing"
+import { useI18n } from "../context/I18nContext"
 
 const social = [
-  { href: GITHUB_URL, icon: Github, label: "GitHub" },
+  { href: FACEBOOK_URL, icon: Facebook, label: "Facebook" },
+  { href: INSTAGRAM_URL, icon: Instagram, label: "Instagram" },
+  { href: TWITTER_URL, icon: Twitter, label: "Twitter" },
   { href: LINKEDIN_URL, icon: Linkedin, label: "LinkedIn" },
-  { href: `mailto:${CONTACT_EMAIL}`, icon: Mail, label: "Email" },
+  { href: GITHUB_URL, icon: Github, label: "GitHub" },
+  { href: `mailto:${CONTACT_EMAIL}`, icon: Mail, labelKey: "footer.email" },
 ]
 
 const productLinks = [
-  { to: "/#features", label: "Features" },
-  { to: "/itineraries", label: "Browse itineraries" },
-  { to: "/ai-itinerary", label: "AI itinerary" },
-  { to: "/chat", label: "AI Copilot" },
-  { to: "/blogs", label: "Travel blog" },
+  { to: "/discover", labelKey: "navigation.discover" },
+  { to: "/bookings", labelKey: "navigation.bookings" },
+  { to: "/itineraries", labelKey: "footer.browse" },
+  { to: "/ai-itinerary", labelKey: "footer.aiItinerary" },
+  { to: "/chat", labelKey: "footer.copilot" },
+  { to: "/premium", labelKey: "navigation.premium" },
+  { to: "/blogs", labelKey: "footer.blog" },
+  { to: "/#features", labelKey: "footer.features" },
 ]
 
 const resourceLinks = [
-  { href: GITHUB_URL + "/blob/main/docs/engineering/ENGINEERING.md", label: "Engineering Handbook" },
-  { href: GITHUB_URL + "/blob/main/ARCHITECTURE.md", label: "Architecture" },
-  { href: GITHUB_URL + "/blob/main/SECURITY.md", label: "Security" },
-  { href: GITHUB_URL + "/blob/main/TESTING.md", label: "Testing" },
+  { href: GITHUB_URL + "/blob/main/docs/engineering/ENGINEERING.md", labelKey: "footer.engineering" },
+  { href: GITHUB_URL + "/blob/main/ARCHITECTURE.md", labelKey: "footer.architecture" },
+  { href: GITHUB_URL + "/blob/main/SECURITY.md", labelKey: "footer.security" },
+  { href: GITHUB_URL + "/blob/main/TESTING.md", labelKey: "footer.testing" },
 ]
 
 const legalLinks = [
-  { to: "/privacy", label: "Privacy Policy" },
-  { to: "/terms", label: "Terms of Service" },
+  { to: "/privacy", labelKey: "footer.privacy" },
+  { to: "/terms", labelKey: "footer.terms" },
 ]
+
+const footerText = "text-[color:var(--tp-navy)] dark:text-foreground"
 
 function FooterSectionTitle({ children }) {
   return (
-    <h2 className="mb-4 text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">{children}</h2>
+    <h2 className={`mb-4 text-sm font-semibold ${footerText}`}>{children}</h2>
   )
 }
 
@@ -38,7 +54,7 @@ function FooterLink({ to, children }) {
   return (
     <Link
       to={to}
-      className="block py-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground focus:outline-none focus-visible:text-foreground focus-visible:underline"
+      className={`block py-1.5 text-sm font-medium ${footerText} transition-colors hover:text-primary focus:outline-none focus-visible:text-primary focus-visible:underline`}
     >
       {children}
     </Link>
@@ -51,7 +67,7 @@ function FooterExtLink({ href, children }) {
       href={href}
       target="_blank"
       rel="noopener noreferrer"
-      className="block py-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground focus:outline-none focus-visible:text-foreground focus-visible:underline"
+      className={`block py-1.5 text-sm font-medium ${footerText} transition-colors hover:text-primary focus:outline-none focus-visible:text-primary focus-visible:underline`}
     >
       {children}
     </a>
@@ -60,6 +76,7 @@ function FooterExtLink({ href, children }) {
 
 const Footer = () => {
   const year = new Date().getFullYear()
+  const { t } = useI18n()
 
   return (
     <footer className="mt-auto border-t border-border bg-muted/25">
@@ -68,24 +85,23 @@ const Footer = () => {
           <div className="sm:col-span-2 lg:col-span-4 lg:pr-6">
             <Link
               to="/"
-              className="mb-5 inline-flex items-center gap-2.5 rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+              className="mb-5 inline-flex rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
             >
-              <MapPin className="h-7 w-7 shrink-0 text-primary" aria-hidden />
-              <span className="font-heading text-lg font-semibold tracking-tight text-foreground">TravelPlan</span>
+              <img src="/branding/tripsahayata-logo.png" alt="Tripसहायता" className="h-16 w-auto" />
             </Link>
-            <p className="max-w-sm text-sm leading-relaxed text-muted-foreground">
-              AI travel management for itineraries, bookings, expenses, flights, and ops—backed by Redis, BullMQ, and
-              enterprise security.
+            <p className={`max-w-sm text-sm font-medium leading-relaxed ${footerText}`}>
+              {t("footer.blurb")}
             </p>
-            <div className="mt-6 flex items-center gap-3 border-t border-border/60 pt-6">
-              {social.map(({ href, icon: Icon, label }) => (
+            <p className={`mt-6 text-sm font-semibold ${footerText}`}>{t("footer.follow")}</p>
+            <div className="mt-3 flex flex-wrap items-center gap-2.5">
+              {social.map(({ href, icon: Icon, label, labelKey }) => (
                 <a
-                  key={label}
+                  key={label || labelKey}
                   href={href}
                   target={href.startsWith("mailto:") ? undefined : "_blank"}
                   rel={href.startsWith("mailto:") ? undefined : "noopener noreferrer"}
-                  aria-label={label}
-                  className="flex h-9 w-9 items-center justify-center rounded-md border border-border bg-background text-muted-foreground transition hover:border-muted-foreground/30 hover:text-foreground"
+                  aria-label={labelKey ? t(labelKey) : label}
+                  className={`flex h-10 w-10 items-center justify-center rounded-full border border-[color:var(--tp-navy)]/20 bg-background ${footerText} transition hover:bg-[color:var(--tp-navy)] hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-ring`}
                 >
                   <Icon className="h-4 w-4" aria-hidden />
                 </a>
@@ -94,12 +110,12 @@ const Footer = () => {
           </div>
 
           <div className="lg:col-span-2">
-            <FooterSectionTitle>Product</FooterSectionTitle>
-            <nav aria-label="Product">
+            <FooterSectionTitle>{t("footer.product")}</FooterSectionTitle>
+            <nav aria-label={t("footer.product")}>
               <ul className="space-y-0">
-                {productLinks.map(({ to, label }) => (
+                {productLinks.map(({ to, labelKey }) => (
                   <li key={to}>
-                    <FooterLink to={to}>{label}</FooterLink>
+                    <FooterLink to={to}>{t(labelKey)}</FooterLink>
                   </li>
                 ))}
               </ul>
@@ -107,12 +123,12 @@ const Footer = () => {
           </div>
 
           <div className="lg:col-span-3">
-            <FooterSectionTitle>Resources</FooterSectionTitle>
-            <nav aria-label="Resources">
+            <FooterSectionTitle>{t("footer.resources")}</FooterSectionTitle>
+            <nav aria-label={t("footer.resources")}>
               <ul>
-                {resourceLinks.map(({ href, label }) => (
-                  <li key={label}>
-                    <FooterExtLink href={href}>{label}</FooterExtLink>
+                {resourceLinks.map(({ href, labelKey }) => (
+                  <li key={labelKey}>
+                    <FooterExtLink href={href}>{t(labelKey)}</FooterExtLink>
                   </li>
                 ))}
               </ul>
@@ -120,19 +136,19 @@ const Footer = () => {
           </div>
 
           <div className="lg:col-span-3">
-            <FooterSectionTitle>Legal & contact</FooterSectionTitle>
-            <nav aria-label="Legal" className="mb-4">
+            <FooterSectionTitle>{t("footer.legal")}</FooterSectionTitle>
+            <nav aria-label={t("footer.legal")} className="mb-4">
               <ul>
-                {legalLinks.map(({ to, label }) => (
+                {legalLinks.map(({ to, labelKey }) => (
                   <li key={to}>
-                    <FooterLink to={to}>{label}</FooterLink>
+                    <FooterLink to={to}>{t(labelKey)}</FooterLink>
                   </li>
                 ))}
               </ul>
             </nav>
             <a
               href={`mailto:${CONTACT_EMAIL}`}
-              className="inline-flex items-center gap-2.5 text-sm text-muted-foreground transition hover:text-foreground"
+              className={`inline-flex items-center gap-2.5 text-sm font-medium ${footerText} transition hover:text-primary`}
             >
               <Mail className="h-4 w-4 shrink-0 text-primary" aria-hidden />
               <span className="break-all">{CONTACT_EMAIL}</span>
@@ -141,10 +157,8 @@ const Footer = () => {
         </div>
 
         <div className="flex flex-col gap-3 border-t border-border py-6 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-          <p className="text-xs text-muted-foreground sm:order-1">© {year} TravelPlan. All rights reserved.</p>
-          <p className="text-xs text-muted-foreground sm:text-right sm:order-2">
-            Itineraries and AI suggestions are planning aids—not travel advice or confirmed bookings.
-          </p>
+          <p className={`text-sm font-medium sm:order-1 ${footerText}`}>© {year} Tripसहायता. {t("footer.rights")}</p>
+          <p className={`text-sm font-medium sm:order-2 sm:text-right ${footerText}`}>{t("footer.disclaimer")}</p>
         </div>
       </div>
     </footer>

@@ -43,12 +43,12 @@ export default function PackingChecklistItem({ item, onToggle, onDelete, disable
             {item.quantity > 1 ? ` ×${item.quantity}` : ""}
           </p>
           {item.essential ? (
-            <span className="text-[10px] uppercase tracking-wide px-1.5 py-0.5 rounded bg-primary/10 text-primary font-semibold">
+            <span className="text-xs px-1.5 py-0.5 rounded bg-primary/10 text-primary font-semibold">
               Essential
             </span>
           ) : null}
           {item.source === "custom" ? (
-            <span className="text-[10px] uppercase tracking-wide px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
+            <span className="text-xs px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
               Custom
             </span>
           ) : null}

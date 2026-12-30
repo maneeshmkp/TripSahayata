@@ -121,6 +121,9 @@ export function buildTripCalendarEvents(itinerary, bookings = []) {
   }
 
   for (const b of bookings) {
+    const internalPending =
+      (b.recordKind === "internal_record" || b.recordKind === "provider_continuation") && b.status === "pending"
+    if (internalPending) continue
     const ev = buildBookingEvent(itinerary, b)
     if (ev) {
       ev.syncHash = eventHash(ev)

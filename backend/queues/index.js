@@ -36,6 +36,9 @@ export const jobs = {
   cleanupRedis: (data = {}, opts) => enqueue(QUEUE_NAMES.CLEANUP_REDIS, data, opts),
   cleanupLogs: (data = {}, opts) => enqueue(QUEUE_NAMES.CLEANUP_LOGS, data, opts),
   cleanupUploads: (data = {}, opts) => enqueue(QUEUE_NAMES.CLEANUP_UPLOADS, data, opts),
+  documentTrashPurge: (data = {}, opts) => enqueue(QUEUE_NAMES.DOCUMENT_TRASH_PURGE, data, opts),
+  documentImportPurge: (data = {}, opts) => enqueue(QUEUE_NAMES.DOCUMENT_IMPORT_PURGE, data, opts),
+  premiumLifecycle: (data = {}, opts) => enqueue(QUEUE_NAMES.PREMIUM_LIFECYCLE, data, opts),
 }
 
 export async function closeQueues() {

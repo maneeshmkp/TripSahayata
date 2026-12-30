@@ -12,46 +12,46 @@
         } catch (e) {}
       })();
     </script>
-    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
+    <link rel="icon" type="image/png" href="/branding/favicon-32.png" />
     <link rel="manifest" href="/manifest.json" />
     <meta name="theme-color" content="#0f766e" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-    <link rel="apple-touch-icon" href="/pwa/icon-192.png" />
+    <link rel="apple-touch-icon" href="/branding/apple-touch-icon.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>TravelPlan — AI Travel Management Platform</title>
+    <title>Tripसहायता — Your AI Travel Companion</title>
     <meta
       name="description"
-      content="Plan trips with AI itineraries, Copilot, bookings, expenses, flight tracking, maps, weather, and a secure document vault. MERN, Redis, BullMQ, Docker."
+      content="Plan itineraries, organize bookings, track expenses, and use AI planning—all in one travel workspace."
     />
-    <meta name="keywords" content="TravelPlan, AI itinerary, travel management, expense tracker, flight tracking, MERN SaaS" />
+    <meta name="keywords" content="Tripसहायता, TripSahayata, travel itinerary, trip planner, AI itinerary, bookings, expenses" />
     <link rel="canonical" href="/" />
 
     <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="TravelPlan" />
-    <meta property="og:title" content="TravelPlan — AI Travel Management Platform" />
+    <meta property="og:site_name" content="Tripसहायता" />
+    <meta property="og:title" content="Tripसहायता — Your AI Travel Companion" />
     <meta
       property="og:description"
-      content="AI travel ops: itineraries, Copilot, bookings, expenses, flights, maps, weather, and vault—enterprise ready."
+      content="Plan itineraries, organize bookings, track expenses, and plan smarter with AI."
     />
-    <meta property="og:image" content="https://images.unsplash.com/photo-1488646953014-85cb44e25828?auto=format&fit=crop&w=1200&q=80" />
+    <meta property="og:image" content="/branding/tripsahayata-og.png" />
 
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="TravelPlan — AI Travel Management Platform" />
+    <meta name="twitter:title" content="Tripसहायता — Your AI Travel Companion" />
     <meta
       name="twitter:description"
-      content="AI travel ops for modern teams. Plan, book, track, and collaborate."
+      content="Plan itineraries, organize bookings, track expenses, and plan smarter with AI."
     />
-    <meta name="twitter:image" content="https://images.unsplash.com/photo-1488646953014-85cb44e25828?auto=format&fit=crop&w=1200&q=80" />
+    <meta name="twitter:image" content="/branding/tripsahayata-og.png" />
 
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
         "@type": "SoftwareApplication",
-        "name": "TravelPlan",
+        "name": "Tripसहायता",
         "applicationCategory": "TravelApplication",
         "operatingSystem": "Web",
-        "description": "AI travel management platform for itineraries, bookings, expenses, and operations.",
+        "description": "Travel planning workspace for itineraries, bookings, expenses, and AI planning.",
         "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
       }
     </script>
@@ -60,13 +60,32 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;600;700&family=Inter:wght@300;400;500;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&family=Fraunces:opsz,wght@9..144,500;9..144,650;9..144,700&family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&display=swap"
     />
-    <link rel="preconnect" href="https://images.unsplash.com" />
-    <link rel="dns-prefetch" href="https://images.unsplash.com" />
+    <link rel="preload" as="image" href="/landing/hero-lake.jpg" />
   </head>
   <body>
     <div id="root"></div>
+    <script>
+      (function () {
+        var host = location.hostname
+        if (host !== "localhost" && host !== "127.0.0.1") return
+        if (!("serviceWorker" in navigator)) return
+        navigator.serviceWorker.getRegistrations().then(function (regs) {
+          if (!regs.length) return false
+          return Promise.all(regs.map(function (reg) { return reg.unregister() })).then(function () { return true })
+        }).then(function (hadWorker) {
+          if (!hadWorker || !window.caches) return hadWorker
+          return caches.keys().then(function (keys) {
+            return Promise.all(keys.map(function (key) { return caches.delete(key) }))
+          }).then(function () { return true })
+        }).then(function (hadWorker) {
+          if (!hadWorker || sessionStorage.getItem("tp-dev-sw-reset") === "1") return
+          sessionStorage.setItem("tp-dev-sw-reset", "1")
+          location.reload()
+        }).catch(function () {})
+      })()
+    </script>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

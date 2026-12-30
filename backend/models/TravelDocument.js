@@ -9,8 +9,20 @@ const ocrFieldsSchema = new mongoose.Schema(
     passportNumber: { type: String, trim: true, default: "" },
     visaNumber: { type: String, trim: true, default: "" },
     flightNumber: { type: String, trim: true, default: "" },
+    airline: { type: String, trim: true, default: "" },
+    origin: { type: String, trim: true, default: "" },
+    destination: { type: String, trim: true, default: "" },
+    departureAt: { type: String, trim: true, default: "" },
+    trainNumber: { type: String, trim: true, default: "" },
+    trainName: { type: String, trim: true, default: "" },
+    busOperator: { type: String, trim: true, default: "" },
+    boardingPoint: { type: String, trim: true, default: "" },
+    dropPoint: { type: String, trim: true, default: "" },
     bookingReference: { type: String, trim: true, default: "" },
     hotelName: { type: String, trim: true, default: "" },
+    city: { type: String, trim: true, default: "" },
+    checkIn: { type: String, trim: true, default: "" },
+    checkOut: { type: String, trim: true, default: "" },
     issueDate: { type: Date },
     expiryDate: { type: Date },
   },
@@ -21,6 +33,7 @@ const travelDocumentSchema = new mongoose.Schema(
   {
     userId: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true, index: true },
     tripId: { type: mongoose.Schema.Types.ObjectId, ref: "Itinerary", default: null, index: true },
+    bookingId: { type: mongoose.Schema.Types.ObjectId, ref: "Booking", default: null },
     documentType: { type: String, enum: DOCUMENT_TYPE_IDS, default: "other", index: true },
     title: { type: String, required: true, trim: true, maxlength: 200 },
     description: { type: String, trim: true, maxlength: 2000, default: "" },
@@ -41,8 +54,32 @@ const travelDocumentSchema = new mongoose.Schema(
     tags: [{ type: String, trim: true, maxlength: 60 }],
     ocrText: { type: String, default: "", maxlength: 50000 },
     ocrFields: { type: ocrFieldsSchema, default: () => ({}) },
+    fileHash: { type: String, trim: true, default: "", index: true },
+    importSource: {
+      type: String,
+      enum: ["uploaded_file", "email", "provider"],
+      default: "uploaded_file",
+    },
+    extractionStatus: {
+      type: String,
+      enum: ["pending", "completed", "failed", "skipped"],
+      default: "skipped",
+    },
+    extractionSource: {
+      type: String,
+      enum: ["gemini", "regex", "pdf-text", "none"],
+      default: "none",
+    },
+    bookingVerification: {
+      type: String,
+      enum: ["not_verified", "provider_verified"],
+      default: "not_verified",
+    },
     isEncrypted: { type: Boolean, default: true },
     originalFileName: { type: String, trim: true, maxlength: 255, default: "" },
+    isDeleted: { type: Boolean, default: false, index: true },
+    deletedAt: { type: Date, default: null },
+    permanentDeleteAt: { type: Date, default: null, index: true },
   },
   { timestamps: true },
 )
@@ -52,6 +89,9 @@ travelDocumentSchema.index({ userId: 1, tripId: 1 })
 travelDocumentSchema.index({ userId: 1, expiryDate: 1 })
 travelDocumentSchema.index({ userId: 1, isFavorite: 1 })
 travelDocumentSchema.index({ userId: 1, createdAt: -1 })
+travelDocumentSchema.index({ userId: 1, isDeleted: 1, deletedAt: -1 })
+travelDocumentSchema.index({ userId: 1, fileHash: 1 })
+travelDocumentSchema.index({ isDeleted: 1, permanentDeleteAt: 1 })
 travelDocumentSchema.index({ title: "text", description: "text", country: "text", ocrText: "text", tags: "text" })
 
 travelDocumentSchema.methods.setDocumentNumber = function setDocumentNumber(value) {

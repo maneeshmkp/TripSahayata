@@ -37,7 +37,9 @@ export default function DocumentVaultPanel({ tripId, tripTitle }) {
     filters,
     selected,
     load,
-    uploadDocument,
+    previewDocumentImport,
+    confirmDocumentImport,
+    cancelDocumentImport,
     updateDocument,
     deleteDocument,
     toggleFavorite,
@@ -47,6 +49,19 @@ export default function DocumentVaultPanel({ tripId, tripTitle }) {
     openDocument,
     setSelected,
   } = useDocumentVault({ tripId, enabled: true })
+
+  const confirmMoveToTrash = async (doc) => {
+    const ok = window.confirm(
+      "Move to Recently Deleted?\n\nThis document will be removed from your Document Vault.\n\nYou can restore it from Recently Deleted within 30 days.\nAfter 30 days, it will be permanently deleted.",
+    )
+    if (!ok) return
+    try {
+      await deleteDocument(doc.id || doc._id)
+      setSelected(null)
+    } catch {
+      /* error surfaced via hook */
+    }
+  }
 
   const essentials = TRIP_ESSENTIAL_TYPES.map((type) => ({
     type,
@@ -99,7 +114,13 @@ export default function DocumentVaultPanel({ tripId, tripTitle }) {
         ))}
       </div>
 
-      <DocumentUpload onUpload={uploadDocument} saving={saving} tripId={tripId} />
+      <DocumentUpload
+        onPreview={previewDocumentImport}
+        onConfirm={confirmDocumentImport}
+        onCancelPreview={cancelDocumentImport}
+        saving={saving}
+        tripId={tripId}
+      />
 
       <div className="flex flex-wrap gap-2">
         <div className="flex-1 min-w-[200px]">
@@ -119,11 +140,12 @@ export default function DocumentVaultPanel({ tripId, tripTitle }) {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {items.map((doc) => (
             <DocumentCard
-              key={doc.id}
+              key={doc.id || doc._id}
               doc={doc}
-              onOpen={(d) => openDocument(d.id)}
-              onFavorite={(d) => toggleFavorite(d.id)}
-              onDownload={(d) => downloadDocument(d.id)}
+              onOpen={(d) => openDocument(d.id || d._id)}
+              onFavorite={(d) => toggleFavorite(d.id || d._id)}
+              onDownload={(d) => downloadDocument(d.id || d._id)}
+              onDelete={confirmMoveToTrash}
             />
           ))}
         </div>
@@ -180,6 +202,8 @@ export default function DocumentVaultPanel({ tripId, tripTitle }) {
           onDownload={(d) => downloadDocument(d.id)}
           onFavorite={(d) => toggleFavorite(d.id)}
           onRename={(d, title) => updateDocument(d.id, { title })}
+          onUnlinkTrip={(d) => updateDocument(d.id, { tripId: null })}
+          onDelete={confirmMoveToTrash}
         />
       ) : null}
     </div>

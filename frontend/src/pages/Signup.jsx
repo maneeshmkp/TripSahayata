@@ -3,8 +3,13 @@ import { useNavigate, useLocation, Link } from "react-router-dom"
 import { Mail, Lock, User, Eye, EyeOff } from "lucide-react"
 import { useToast } from "../hooks/useToast"
 import { useAuth } from "../context/AuthContext"
+import { useI18n } from "../context/I18nContext"
+import ContinueWithGoogle, { AuthDivider } from "../components/auth/ContinueWithGoogle"
+import AuthLayout from "../components/auth/AuthLayout"
+import { formatGoogleAuthError } from "../utils/googleAuthErrors"
 
 const Signup = () => {
+  const { t } = useI18n()
   const [formData, setFormData] = useState({
     name: "",
     email: "",
@@ -14,11 +19,13 @@ const Signup = () => {
   const [showPassword, setShowPassword] = useState(false)
   const [showConfirmPassword, setShowConfirmPassword] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
+  const [googleLoading, setGoogleLoading] = useState(false)
   const [error, setError] = useState("")
   const navigate = useNavigate()
   const location = useLocation()
-  const { signup } = useAuth()
+  const { signup, loginWithGoogle } = useAuth()
   const { showSuccess, showError } = useToast()
+  const busy = isLoading || googleLoading
 
   const handleChange = (e) => {
     const { name, value } = e.target
@@ -28,11 +35,43 @@ const Signup = () => {
     }))
   }
 
+  const redirectAfterAuth = () => {
+    const from = location.state?.from
+    if (from?.pathname) {
+      navigate(`${from.pathname}${from.search || ""}`, { replace: true })
+    } else {
+      navigate("/", { replace: true })
+    }
+  }
+
+  const handleGoogle = async (credential) => {
+    setError("")
+    if (credential?.blocked) {
+      setError("The Google window was blocked. Allow popups for this site, then try again.")
+      return
+    }
+    if (!credential?.accessToken) {
+      setError("Google sign-in was cancelled.")
+      return
+    }
+    setGoogleLoading(true)
+    try {
+      await loginWithGoogle(credential)
+      showSuccess("Account ready — signed in with Google")
+      redirectAfterAuth()
+    } catch (err) {
+      const msg = formatGoogleAuthError(err)
+      setError(msg)
+      showError(msg)
+    } finally {
+      setGoogleLoading(false)
+    }
+  }
+
   const handleSubmit = async (e) => {
     e.preventDefault()
     setError("")
 
-    // Validation
     if (!formData.name || !formData.email || !formData.password || !formData.confirmPassword) {
       setError("Please fill in all fields")
       return
@@ -68,12 +107,7 @@ const Signup = () => {
         confirmPassword: formData.confirmPassword,
       })
       showSuccess("Account created successfully!")
-      const from = location.state?.from
-      if (from?.pathname) {
-        navigate(`${from.pathname}${from.search || ""}`, { replace: true })
-      } else {
-        navigate("/", { replace: true })
-      }
+      redirectAfterAuth()
     } catch (err) {
       const errorMessage = err.response?.data?.message || err.message || "Sign up failed. Please try again."
       setError(errorMessage)
@@ -83,24 +117,32 @@ const Signup = () => {
   }
 
   return (
-    <div className="form-page flex items-center justify-center px-4 py-12">
-      <div className="w-full max-w-md">
-        {/* Header */}
-        <div className="text-center mb-8">
-          <h1 className="text-3xl font-heading font-bold text-gray-900 mb-2">Create Account</h1>
-          <p className="text-gray-600">Join TravelPlan and start planning your adventures</p>
-        </div>
+    <AuthLayout
+      title={t("auth.createTitle")}
+      subtitle={t("auth.createLead")}
+      footer={
+        <p className="text-center text-muted-foreground text-sm">
+          {t("auth.haveAccount")}{" "}
+          <Link to="/login" className="text-[color:var(--tp-blue)] hover:underline font-semibold">
+            {t("navigation.signIn")}
+          </Link>
+        </p>
+      }
+    >
+      <div className="space-y-5">
+        {error && (
+          <div
+            role="alert"
+            className="bg-red-50 border border-red-100 text-red-700 px-4 py-3 rounded-xl text-sm font-medium"
+          >
+            {error}
+          </div>
+        )}
 
-        {/* Signup Form */}
-        <form onSubmit={handleSubmit} className="form-card space-y-5">
-          {/* Error Message */}
-          {error && (
-            <div className="bg-red-50 border border-red-100 text-red-700 px-4 py-3 rounded-lg text-sm font-medium">
-              {error}
-            </div>
-          )}
+        <ContinueWithGoogle onCredential={handleGoogle} disabled={busy} />
+        <AuthDivider />
 
-          {/* Name Field */}
+        <form onSubmit={handleSubmit} className="space-y-5">
           <div className="space-y-1">
             <label htmlFor="name" className="form-label">
               Full Name
@@ -115,12 +157,12 @@ const Signup = () => {
                 onChange={handleChange}
                 placeholder="Enter your full name"
                 className="form-input pl-10"
-                disabled={isLoading}
+                disabled={busy}
+                autoComplete="name"
               />
             </div>
           </div>
 
-          {/* Email Field */}
           <div className="space-y-1">
             <label htmlFor="email" className="form-label">
               Email Address
@@ -135,12 +177,12 @@ const Signup = () => {
                 onChange={handleChange}
                 placeholder="name@example.com"
                 className="form-input pl-10"
-                disabled={isLoading}
+                disabled={busy}
+                autoComplete="email"
               />
             </div>
           </div>
 
-          {/* Password Field */}
           <div className="space-y-1">
             <label htmlFor="password" className="form-label">
               Password
@@ -155,21 +197,22 @@ const Signup = () => {
                 onChange={handleChange}
                 placeholder="Create a password"
                 className="form-input pl-10 pr-11"
-                disabled={isLoading}
+                disabled={busy}
+                autoComplete="new-password"
               />
               <button
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
                 className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 p-1 rounded-md hover:bg-gray-100 transition-colors"
-                disabled={isLoading}
+                disabled={busy}
+                aria-label={showPassword ? "Hide password" : "Show password"}
               >
                 {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
               </button>
             </div>
-            <p className="text-xs text-gray-500">At least 6 characters</p>
+            <p className="text-xs text-muted-foreground">At least 6 characters</p>
           </div>
 
-          {/* Confirm Password Field */}
           <div className="space-y-1">
             <label htmlFor="confirmPassword" className="form-label">
               Confirm Password
@@ -184,38 +227,31 @@ const Signup = () => {
                 onChange={handleChange}
                 placeholder="Confirm your password"
                 className="form-input pl-10 pr-11"
-                disabled={isLoading}
+                disabled={busy}
+                autoComplete="new-password"
               />
               <button
                 type="button"
                 onClick={() => setShowConfirmPassword(!showConfirmPassword)}
                 className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 p-1 rounded-md hover:bg-gray-100 transition-colors"
-                disabled={isLoading}
+                disabled={busy}
+                aria-label={showConfirmPassword ? "Hide password" : "Show password"}
               >
                 {showConfirmPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
               </button>
             </div>
           </div>
 
-          {/* Submit Button */}
           <button
             type="submit"
-            disabled={isLoading}
-            className="w-full bg-primary text-primary-foreground py-2.5 rounded-lg font-semibold shadow-sm hover:bg-primary/90 transition-all disabled:opacity-50 disabled:cursor-not-allowed mt-2"
+            disabled={busy}
+            className="w-full h-11 bg-[color:var(--tp-blue)] text-[#062810] py-2.5 rounded-xl font-semibold shadow-sm hover:bg-[color:var(--tp-blue-hover)] transition-all disabled:opacity-50 disabled:cursor-not-allowed mt-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#067a32]"
           >
             {isLoading ? "Creating Account..." : "Sign Up"}
           </button>
         </form>
-
-        {/* Login Link */}
-        <p className="text-center text-gray-600 mt-6 text-sm">
-          Already have an account?{" "}
-          <Link to="/login" className="text-primary hover:text-primary/90 font-semibold">
-            Sign in here
-          </Link>
-        </p>
       </div>
-    </div>
+    </AuthLayout>
   )
 }
 

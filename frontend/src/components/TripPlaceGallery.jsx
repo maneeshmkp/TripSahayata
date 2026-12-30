@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { MapPin } from "lucide-react"
 import { resolveLocalThemedFallback } from "../utils/destinationImage"
 import { buildClientPlaceImages } from "../utils/placeImages"
@@ -9,16 +9,26 @@ import { buildClientPlaceImages } from "../utils/placeImages"
  * Single location-matched image below the trip description (fills sidebar gap).
  */
 export default function TripPlaceGallery({ itinerary, placeImages, className = "" }) {
-  const item = placeImages?.[0] || buildClientPlaceImages(itinerary, 1)[0]
-  const [src, setSrc] = useState(() => item?.url || "")
-
-  if (!item?.url) return null
-
-  const imageSrc = src || item.url
+  const item = (placeImages || []).find((image) => image?.associated === true && image?.url) || buildClientPlaceImages(itinerary, 1)[0]
   const fallback = resolveLocalThemedFallback(itinerary)
+  const trustedUrl = item?.url || ""
+  const [src, setSrc] = useState(() => trustedUrl || fallback)
+  const [failed, setFailed] = useState(false)
+
+  useEffect(() => {
+    setFailed(false)
+    setSrc(trustedUrl || fallback)
+  }, [trustedUrl, fallback])
+
+  if (!trustedUrl && !fallback) return null
+
+  const imageSrc = failed || !src ? fallback : src
 
   const handleError = () => {
-    if (fallback && imageSrc !== fallback) setSrc(fallback)
+    if (!failed && fallback && imageSrc !== fallback) {
+      setFailed(true)
+      setSrc(fallback)
+    }
   }
 
   return (
@@ -27,7 +37,7 @@ export default function TripPlaceGallery({ itinerary, placeImages, className = "
     >
       <img
         src={imageSrc}
-        alt={item.alt || item.label || itinerary?.destination || "Destination"}
+        alt={trustedUrl && !failed ? item?.alt || item?.label || "" : ""}
         className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.02]"
         loading="lazy"
         decoding="async"
@@ -37,9 +47,9 @@ export default function TripPlaceGallery({ itinerary, placeImages, className = "
       <figcaption className="absolute bottom-0 left-0 right-0 p-4 sm:p-5 text-white">
         <p className="text-sm sm:text-base font-semibold flex items-center gap-1.5">
           <MapPin className="h-4 w-4 shrink-0 opacity-90" />
-          {item.label || itinerary?.destination}
+          {item?.label || itinerary?.destination}
         </p>
-        {item.location && item.location !== item.label ? (
+        {item?.location && item.location !== item?.label ? (
           <p className="text-xs sm:text-sm text-white/85 mt-1 line-clamp-2">{item.location}</p>
         ) : null}
       </figcaption>

@@ -36,6 +36,7 @@ export default function NotificationCard({
   onMarkRead,
   onDelete,
   onArchive,
+  onOpen,
 }) {
   const iconKey = notificationIconType(notification.type)
   const Icon = ICONS[iconKey] || Bell
@@ -46,7 +47,8 @@ export default function NotificationCard({
     <article
       className={`relative rounded-xl border border-border/50 border-l-4 p-3 shadow-sm transition-all hover:shadow-md ${priorityClass} ${
         isUnread ? "ring-1 ring-primary/10" : ""
-      }`}
+      } ${onOpen ? "cursor-pointer" : ""}`}
+      onClick={() => onOpen?.(notification)}
     >
       <div className="flex gap-3">
         <div
@@ -59,10 +61,19 @@ export default function NotificationCard({
 
         <div className="min-w-0 flex-1">
           <div className="flex items-start justify-between gap-2">
-            <h4 className={`text-sm leading-snug ${isUnread ? "font-semibold text-foreground" : "font-medium text-foreground"}`}>
+            <h4
+              className={`text-sm leading-snug ${isUnread ? "font-semibold text-foreground" : "font-medium text-foreground"} ${
+                onOpen ? "rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" : ""
+              }`}
+            >
               {notification.title}
             </h4>
-            {isUnread ? <span className="h-2 w-2 shrink-0 rounded-full bg-primary mt-1.5" aria-hidden /> : null}
+            {isUnread ? (
+              <span className="mt-1.5 inline-flex items-center gap-1">
+                <span className="h-2 w-2 shrink-0 rounded-full bg-primary" aria-hidden />
+                <span className="sr-only">Unread</span>
+              </span>
+            ) : null}
           </div>
           <p className={`mt-1 text-muted-foreground ${compact ? "text-xs line-clamp-2" : "text-sm"}`}>
             {notification.message}
@@ -74,7 +85,7 @@ export default function NotificationCard({
                 <button
                   type="button"
                   onClick={() => onMarkRead?.(notification.id)}
-                  className="text-xs font-medium text-primary hover:underline"
+                  className="inline-flex min-h-11 items-center text-xs font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   Mark read
                 </button>
@@ -82,7 +93,7 @@ export default function NotificationCard({
               {notification.actionUrl ? (
                 <a
                   href={notification.actionUrl}
-                  className="text-xs font-medium text-primary hover:underline"
+                  className="inline-flex min-h-11 items-center text-xs font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   View
                 </a>
@@ -90,14 +101,14 @@ export default function NotificationCard({
               <button
                 type="button"
                 onClick={() => onArchive?.(notification.id)}
-                className="text-xs text-muted-foreground hover:text-foreground"
+                className="inline-flex min-h-11 items-center text-xs text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 Archive
               </button>
               <button
                 type="button"
                 onClick={() => onDelete?.(notification.id)}
-                className="text-xs text-muted-foreground hover:text-red-600"
+                className="inline-flex min-h-11 items-center text-xs text-muted-foreground hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 Delete
               </button>

@@ -53,7 +53,7 @@ export default function SyncBadge({ compact = false, className = "" }) {
   return (
     <Link
       to="/offline-settings"
-      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide transition-colors hover:opacity-90 ${tone} ${className}`}
+      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold transition-colors hover:opacity-90 ${tone} ${className}`}
       title={label}
     >
       <Icon className={`h-3 w-3 ${spinning ? "animate-spin" : ""}`} />

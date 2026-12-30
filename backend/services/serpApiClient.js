@@ -1,3 +1,5 @@
+import { fetchWithTimeout } from "./discovery/providerHttp.js"
+
 const SERPAPI_BASE = "https://serpapi.com/search"
 
 const NO_RESULTS_PATTERNS = [
@@ -33,7 +35,7 @@ export async function serpApiSearch(params, { allowNoResults = false } = {}) {
     }
   }
 
-  const res = await fetch(url.toString())
+  const res = await fetchWithTimeout(url.toString(), { timeoutMs: 12000, retries: 1 })
   const raw = await res.text()
 
   if (!res.ok) {
@@ -64,4 +66,18 @@ export async function searchGoogleHotels(query) {
 /** Google Maps local results — tolerate empty lists. */
 export async function searchGoogleMaps(query) {
   return serpApiSearch({ engine: "google_maps", ...query }, { allowNoResults: true })
+}
+
+/** Google Maps place details. Caller must pass a provider place id or data id. */
+export async function searchGoogleMapsPlace({ placeId, dataId, hl } = {}) {
+  return serpApiSearch(
+    {
+      engine: "google_maps",
+      type: "place",
+      place_id: placeId || undefined,
+      data_id: dataId || undefined,
+      hl: hl || "en",
+    },
+    { allowNoResults: true },
+  )
 }

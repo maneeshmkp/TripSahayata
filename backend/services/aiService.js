@@ -1,10 +1,12 @@
 /**
- * LLM-backed JSON responses: prefers Google Gemini (GEMINI_API_KEY), then OpenAI (OPENAI_API_KEY), else demo mode.
+ * LLM-backed JSON responses. Default order is Gemini, then OpenAI, then xAI Grok.
  */
 
 import { ITINERARY_TAG_OPTIONS } from "../constants/itineraryTags.js"
+import { buildTemplateItinerary } from "../utils/aiItineraryNormalizer.js"
 import { logAi } from "../logger/index.js"
 import { recordDomainEvent } from "./monitoring/metricsStore.js"
+import { parseProviderOrder, redactSecrets, runProviderChain } from "./ai/providerChain.js"
 
 const MAX_PAYLOAD_CHARS = 28000
 const DEFAULT_OPENAI_MODEL = "gpt-4o-mini"
@@ -15,6 +17,9 @@ const GEMINI_429_MAX_RETRIES = 2
 const GEMINI_OVERLOAD_FALLBACK_MODELS = ["gemini-2.0-flash", "gemini-1.5-flash-8b"]
 const GEMINI_REQUEST_TIMEOUT_MS = 45_000
 const OPENAI_REQUEST_TIMEOUT_MS = 45_000
+const GROK_REQUEST_TIMEOUT_MS = 45_000
+const DEFAULT_GROK_MODEL = "grok-4.7"
+const GROK_CHAT_URL = "https://api.x.ai/v1/chat/completions"
 
 function clipJsonForPrompt(obj) {
   const s = JSON.stringify(obj)
@@ -31,9 +36,23 @@ function throwHttpError(message, clientStatus = 503) {
 /**
  * @returns {{ message: string, clientStatus: number }}
  */
-function formatOpenAiHttpError(rawText, httpStatus) {
+function providerBillingMessage(apiMessage) {
+  const clean = redactSecrets(apiMessage).slice(0, 220).trim()
+  if (clean && !clean.startsWith("{")) return clean
+  return "The AI provider rejected this request because billing or credits are unavailable."
+}
+
+export function formatOpenAiHttpError(rawText, httpStatus) {
   let code = ""
   let apiMessage = ""
+  if (httpStatus === 402) {
+    try {
+      apiMessage = String(JSON.parse(rawText || "{}")?.error?.message || "")
+    } catch {
+      apiMessage = ""
+    }
+    return { message: providerBillingMessage(apiMessage), clientStatus: 402 }
+  }
   try {
     const j = JSON.parse(rawText || "{}")
     code = j?.error?.code || ""
@@ -50,8 +69,7 @@ function formatOpenAiHttpError(rawText, httpStatus) {
 
   if (code === "insufficient_quota" || /quota|billing/i.test(apiMessage)) {
     return {
-      message:
-        "OpenAI usage limit reached. Add billing at platform.openai.com or switch to GEMINI_API_KEY in backend/.env.",
+      message: "OpenAI usage limit reached.",
       clientStatus: 429,
     }
   }
@@ -74,10 +92,28 @@ function formatOpenAiHttpError(rawText, httpStatus) {
     }
   }
 
-  const short = apiMessage ? apiMessage.slice(0, 220) + (apiMessage.length > 220 ? "…" : "") : ""
+  const short = apiMessage ? redactSecrets(apiMessage).slice(0, 220) : ""
   return {
     message: short || "AI request failed. Please try again later.",
     clientStatus: httpStatus >= 400 && httpStatus < 600 ? httpStatus : 503,
+  }
+}
+
+/** xAI chat completions use the same error object as OpenAI. */
+export function formatGrokHttpError(rawText, httpStatus) {
+  const formatted = formatOpenAiHttpError(rawText, httpStatus)
+  if (formatted.clientStatus === 429 && /usage limit|busy|Too many/i.test(formatted.message)) {
+    return { message: "Grok quota or rate limit reached.", clientStatus: 429 }
+  }
+  if (formatted.clientStatus === 402) {
+    return { message: formatted.message, clientStatus: 402 }
+  }
+  if (/rejected your API key/i.test(formatted.message)) {
+    return { message: "Grok rejected the API key. Check XAI_API_KEY in backend/.env.", clientStatus: 502 }
+  }
+  return {
+    message: formatted.message.replace(/^OpenAI/, "Grok").replace(/OPENAI_API_KEY/g, "XAI_API_KEY"),
+    clientStatus: formatted.clientStatus,
   }
 }
 
@@ -85,9 +121,17 @@ function formatOpenAiHttpError(rawText, httpStatus) {
  * Google Generative Language API error shape.
  * @returns {{ message: string, clientStatus: number }}
  */
-function formatGeminiHttpError(rawText, httpStatus) {
+export function formatGeminiHttpError(rawText, httpStatus) {
   let status = ""
   let apiMessage = ""
+  if (httpStatus === 402) {
+    try {
+      apiMessage = String(JSON.parse(rawText || "{}")?.error?.message || "")
+    } catch {
+      apiMessage = ""
+    }
+    return { message: providerBillingMessage(apiMessage), clientStatus: 402 }
+  }
   try {
     const j = JSON.parse(rawText || "{}")
     status = j?.error?.status || ""
@@ -126,7 +170,7 @@ function formatGeminiHttpError(rawText, httpStatus) {
     }
   }
 
-  const short = apiMessage ? apiMessage.slice(0, 220) + (apiMessage.length > 220 ? "…" : "") : ""
+  const short = apiMessage ? redactSecrets(apiMessage).slice(0, 220) : ""
   return {
     message: short || "Google AI request failed. Please try again.",
     clientStatus: httpStatus >= 400 && httpStatus < 600 ? httpStatus : 503,
@@ -240,16 +284,16 @@ function isGeminiNonRetryableClientError(rawText, httpStatus) {
   return /API key not valid|invalid argument|PERMISSION_DENIED|API_KEY_INVALID/i.test(apiMessage + status)
 }
 
-async function geminiGenerateJsonWithModel({ system, user, apiKey, model }) {
+async function geminiGenerateJsonWithModel({ system, user, apiKey, model, fetchImpl = fetch, timeoutMs = GEMINI_REQUEST_TIMEOUT_MS }) {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`
 
   let attempt = 0
   while (true) {
     const controller = new AbortController()
-    const t = setTimeout(() => controller.abort(), GEMINI_REQUEST_TIMEOUT_MS)
+    const t = setTimeout(() => controller.abort(), timeoutMs)
 
     try {
-      const res = await fetch(url, {
+      const res = await fetchImpl(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         signal: controller.signal,
@@ -320,19 +364,20 @@ async function geminiGenerateJsonWithModel({ system, user, apiKey, model }) {
     }
   }
 }
-async function geminiGenerateJson({ system, user }) {
-  const apiKey = process.env.GEMINI_API_KEY?.trim()
+async function geminiGenerateJson({ system, user, env = process.env, fetchImpl = fetch, timeoutMs = GEMINI_REQUEST_TIMEOUT_MS }) {
+  const apiKey = String(env.GEMINI_API_KEY || "").trim()
   if (!apiKey) return null
 
-  const primary = (process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL).replace(/^models\//, "")
+  const primary = (env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL).replace(/^models\//, "")
   const models = [primary, ...GEMINI_OVERLOAD_FALLBACK_MODELS.filter((m) => m !== primary)]
 
   let lastErr = null
   for (const model of models) {
     try {
-      return await geminiGenerateJsonWithModel({ system, user, apiKey, model })
+      return await geminiGenerateJsonWithModel({ system, user, apiKey, model, fetchImpl, timeoutMs })
     } catch (e) {
       lastErr = e
+      if (e?.clientStatus === 504) throw e
       if (e?.geminiQuota || isGeminiQuotaError(e?.geminiRaw, e?.geminiHttpStatus)) {
         throw e
       }
@@ -352,16 +397,16 @@ async function geminiGenerateJson({ system, user }) {
   return null
 }
 
-async function openaiGenerateJson({ system, user }) {
-  const apiKey = process.env.OPENAI_API_KEY?.trim()
+async function openaiGenerateJson({ system, user, env = process.env, fetchImpl = fetch, timeoutMs = OPENAI_REQUEST_TIMEOUT_MS }) {
+  const apiKey = String(env.OPENAI_API_KEY || "").trim()
   if (!apiKey) return null
 
-  const model = process.env.OPENAI_MODEL || DEFAULT_OPENAI_MODEL
+  const model = env.OPENAI_MODEL || DEFAULT_OPENAI_MODEL
   const controller = new AbortController()
-  const t = setTimeout(() => controller.abort(), OPENAI_REQUEST_TIMEOUT_MS)
+  const t = setTimeout(() => controller.abort(), timeoutMs)
 
   try {
-    const res = await fetch("https://api.openai.com/v1/chat/completions", {
+    const res = await fetchImpl("https://api.openai.com/v1/chat/completions", {
       method: "POST",
       headers: {
         Authorization: `Bearer ${apiKey}`,
@@ -412,47 +457,132 @@ async function openaiGenerateJson({ system, user }) {
   }
 }
 
-/** Gemini first (if GEMINI_API_KEY), else OpenAI, else demo. Falls through providers on transient errors. */
-export async function llmChatJson({ system, user }) {
+async function grokGenerateJson({ system, user, env = process.env, fetchImpl = fetch, timeoutMs = GROK_REQUEST_TIMEOUT_MS }) {
+  const apiKey = String(env.XAI_API_KEY || "").trim()
+  if (!apiKey) return null
+
+  const model = env.XAI_MODEL || DEFAULT_GROK_MODEL
+  const controller = new AbortController()
+  const t = setTimeout(() => controller.abort(), timeoutMs)
+
+  try {
+    const res = await fetchImpl(GROK_CHAT_URL, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+      },
+      signal: controller.signal,
+      body: JSON.stringify({
+        model,
+        temperature: 0.45,
+        response_format: { type: "json_object" },
+        search_parameters: { mode: "off" },
+        messages: [
+          { role: "system", content: system },
+          { role: "user", content: user },
+        ],
+      }),
+    })
+
+    const raw = await res.text()
+    if (!res.ok) {
+      const { message, clientStatus } = formatGrokHttpError(raw, res.status)
+      throw throwHttpError(message, clientStatus)
+    }
+
+    let data
+    try {
+      data = JSON.parse(raw)
+    } catch {
+      throw throwHttpError("Invalid response from Grok.", 502)
+    }
+
+    const text = data?.choices?.[0]?.message?.content
+    if (!text) throw throwHttpError("Empty Grok response. Try again.", 502)
+
+    try {
+      return { provider: "grok", model, parsed: parseModelJsonText(text) }
+    } catch {
+      throw throwHttpError("Grok returned invalid JSON. Try again or simplify the itinerary.", 502)
+    }
+  } catch (e) {
+    if (e?.name === "AbortError") {
+      throw throwHttpError("AI request timed out. Try again with a shorter itinerary.", 504)
+    }
+    throw e
+  } finally {
+    clearTimeout(t)
+  }
+}
+
+/** A failed provider call keeps its safe message instead of becoming an empty demo result. */
+export function providerFallbackResult(messages, status) {
+  const reason = (Array.isArray(messages) ? messages : [messages])
+    .map((item) => redactSecrets(item).trim())
+    .filter(Boolean)
+    .join(" ")
+  if (!reason) return { demo: true, parsed: null }
+  const fallbackStatus = Number(status)
+  return {
+    demo: true,
+    parsed: null,
+    fallbackReason: reason,
+    fallbackStatus: Number.isInteger(fallbackStatus) && fallbackStatus >= 400 ? fallbackStatus : 503,
+  }
+}
+
+export async function runLlmProviderChain({
+  system,
+  user,
+  env = process.env,
+  fetchImpl = fetch,
+  timeoutMs,
+  now = Date.now(),
+} = {}) {
+  const order = parseProviderOrder(env.AI_PROVIDER_ORDER)
+  const shared = { system, user, env, fetchImpl, ...(timeoutMs ? { timeoutMs } : {}) }
+  const callers = {}
+  if (String(env.GEMINI_API_KEY || "").trim()) callers.gemini = () => geminiGenerateJson(shared)
+  if (String(env.OPENAI_API_KEY || "").trim()) callers.openai = () => openaiGenerateJson(shared)
+  if (String(env.XAI_API_KEY || "").trim()) callers.grok = () => grokGenerateJson(shared)
+  try {
+    const outcome = await runProviderChain({ order, callers, now })
+    if (outcome.ok) return { demo: false, ...outcome.result }
+    if (!outcome.configured) return { demo: true, parsed: null }
+    return providerFallbackResult(outcome.failures, outcome.status)
+  } catch (err) {
+    err.message = redactSecrets(err.message)
+    throw err
+  }
+}
+
+/** Gemini, then OpenAI, then Grok. A non-fallback error stops the chain. */
+export async function llmChatJson({ system, user, language, cache = true } = {}) {
+  const { isShippedLanguage, replyLanguageInstruction } = await import("../localization/languages.js")
+  const { currentAiLanguage } = await import("../localization/aiLocale.js")
+  const requested = isShippedLanguage(language) ? String(language).toLowerCase() : currentAiLanguage()
+  const systemPrompt = `${system || ""}\n${replyLanguageInstruction(requested)}`.trim()
   const { cacheAiResponse } = await import("../utils/cacheHelpers.js")
-  return cacheAiResponse("llm", { system, user }, async () => {
-    if (process.env.GEMINI_API_KEY?.trim()) {
-      try {
-        const g = await geminiGenerateJson({ system, user })
-        if (g) {
-          logAi.info("AI call ok", { provider: "gemini" })
-          recordDomainEvent("ai", true)
-          return { demo: false, ...g }
-        }
-      } catch (err) {
-        const transient = [429, 503, 504, 502, 500].includes(err?.clientStatus)
-        logAi.warn("Gemini failed", { message: err?.message || String(err), transient })
-        recordDomainEvent("ai", false, err?.message)
-        console.warn("[ai] Gemini failed:", err?.message || err)
-        if (!transient) throw err
-        if (!process.env.OPENAI_API_KEY?.trim()) {
-          console.warn("[ai] No OpenAI key; using demo fallback after Gemini error.")
-          return { demo: true, parsed: null, fallbackReason: err?.message }
-        }
+  const produce = async () => {
+    try {
+      const result = await runLlmProviderChain({ system: systemPrompt, user })
+      if (!result.demo) {
+        logAi.info("AI call ok", { provider: result.provider })
+        recordDomainEvent("ai", true)
+      } else if (result.fallbackReason) {
+        logAi.warn("AI providers failed", { message: result.fallbackReason })
+        recordDomainEvent("ai", false, result.fallbackReason)
       }
+      return result
+    } catch (err) {
+      logAi.warn("AI provider rejected the request", { message: err?.message })
+      recordDomainEvent("ai", false, err?.message)
+      throw err
     }
-    if (process.env.OPENAI_API_KEY?.trim()) {
-      try {
-        const o = await openaiGenerateJson({ system, user })
-        if (o) {
-          logAi.info("AI call ok", { provider: "openai" })
-          recordDomainEvent("ai", true)
-          return { demo: false, ...o }
-        }
-      } catch (err) {
-        logAi.warn("OpenAI failed", { message: err?.message || String(err) })
-        recordDomainEvent("ai", false, err?.message)
-        console.warn("[ai] OpenAI failed:", err?.message || err)
-        return { demo: true, parsed: null, fallbackReason: err?.message }
-      }
-    }
-    return { demo: true, parsed: null }
-  })
+  }
+  if (cache === false) return produce()
+  return cacheAiResponse("llm", { system: systemPrompt, user }, produce)
 }
 
 export async function aiEnrichDescriptions(itinerarySnapshot) {
@@ -638,80 +768,11 @@ export async function aiTripSummary(itinerarySnapshot) {
 }
 
 function demoPersonalizedItinerary({ budget, travelStyle, interests, destination, numberOfNights, fallbackReason }) {
-  const nights = Math.min(14, Math.max(1, Number(numberOfNights) || 3))
-  const totalDays = nights + 1
-  const dest = String(destination || "").trim() || "Goa, India"
-  const style = String(travelStyle || "cultural").toLowerCase()
-  const interestList = (Array.isArray(interests) ? interests : [])
-    .map((x) => String(x).trim())
-    .filter(Boolean)
-  const focus = interestList[0] || style
-
-  const budgetMin = Math.max(0, Number(budget?.min) || 400)
-  const budgetMax = Math.max(budgetMin, Number(budget?.max) || budgetMin + 600)
-
-  const days = []
-  for (let d = 1; d <= totalDays; d += 1) {
-    days.push({
-      dayNumber: d,
-      dayLabel: d === 1 ? "Arrival & orientation" : d === totalDays ? "Farewell highlights" : `Day ${d} — ${focus}`,
-      hotel: {
-        name: `${dest.split(",")[0].trim()} Central Hotel`,
-        location: dest,
-        rating: style === "luxury" ? 5 : 4,
-      },
-      activities: [
-        {
-          name: d === 1 ? "Neighborhood walk" : `${focus} experience`,
-          description: `Demo activity tailored to ${style} travel and your interest in ${focus}.`,
-          time: "10:00",
-          location: dest,
-          category: style === "adventure" ? "adventure" : "cultural",
-          duration: "2-3 hours",
-          cost: Math.round((budgetMax / totalDays / 3) * 0.4),
-        },
-        {
-          name: "Local lunch",
-          description: "Regional flavors at a popular local spot.",
-          time: "13:00",
-          location: dest,
-          category: "dining",
-          duration: "1.5 hours",
-          cost: Math.round((budgetMax / totalDays / 3) * 0.2),
-        },
-        {
-          name: "Sunset viewpoint",
-          description: "Wind down at a scenic spot.",
-          time: "17:30",
-          location: dest,
-          category: "relaxation",
-          duration: "1 hour",
-          cost: 0,
-        },
-      ],
-    })
+  const plan = buildTemplateItinerary({ budget, travelStyle, interests, destination, numberOfNights })
+  if (fallbackReason) {
+    plan.description = `${plan.description} The travel model was unavailable, so this outline was not generated by AI.`
   }
-
-  const busyFallback = Boolean(fallbackReason)
-  const description = busyFallback
-    ? `Starter itinerary for ${nights} nights in ${dest} (${style} focus on ${interestList.join(", ") || "exploring"}). The AI service was busy—we built this plan locally. Try "Generate itinerary" again in a minute for a fully tailored plan.`
-    : `Demo itinerary for ${nights} nights in ${dest}, styled for ${style} travelers who enjoy ${interestList.join(", ") || "exploring"}. Add GEMINI_API_KEY or OPENAI_API_KEY for fully tailored AI plans.`
-
-  return {
-    title: `${dest.split(",")[0]} ${style.charAt(0).toUpperCase() + style.slice(1)} Escape`,
-    destination: dest,
-    numberOfNights: nights,
-    description,
-    budget: { min: budgetMin, max: budgetMax, currency: budget?.currency || "USD" },
-    bestTimeToVisit: "November – February",
-    highlights: [
-      `${focus} highlights in ${dest}`,
-      `${style} pacing across ${totalDays} days`,
-      "Mix of food, culture, and downtime",
-    ],
-    tags: [style].filter(Boolean),
-    days,
-  }
+  return plan
 }
 
 export async function aiGeneratePersonalizedItinerary({
@@ -744,7 +805,7 @@ export async function aiGeneratePersonalizedItinerary({
   "days": [{
     "dayNumber": number,
     "dayLabel": "optional short theme",
-    "hotel": { "name": "string", "location": "string", "rating": 3-5 },
+    "hotel": { "name": "string", "location": "string" },
     "activities": [{
       "name": "string",
       "description": "string",
@@ -757,11 +818,12 @@ export async function aiGeneratePersonalizedItinerary({
   }]
 }
 Rules:
-- Create exactly ${totalDays} days (numberOfNights=${nights} means ${totalDays} calendar days).
+- Create exactly ${totalDays} days (numberOfNights=${nights} means ${totalDays} calendar days). The last day is checkout and departure.
 - Include travelStyle "${style}" in tags; align activities with user interests.
-- Each day: 1 hotel + 3-5 activities with logical times.
-- Activity costs in USD should roughly fit total budget ${Number.isFinite(budgetMin) ? budgetMin : "?"}–${Number.isFinite(budgetMax) ? budgetMax : "?"} across the trip.
-- Use real landmark/neighborhood names for the destination; no fake chains.
+- If a stop is unknown, name it "Open time". Do not invent a landmark, business, opening hours, ticket price, travel time, or availability.
+- Leave hotel name blank unless you are suggesting a place to verify. A suggestion is not a reserved stay.
+- Omit hotel.rating. Do not invent a star rating.
+- Use cost 0 when a price is unknown. Any cost is an estimate, not a live price, and should stay inside budget ${Number.isFinite(budgetMin) ? budgetMin : "?"}–${Number.isFinite(budgetMax) ? budgetMax : "?"} when you include one.
 - JSON only, no markdown.`
 
   const user = `Travel preferences:

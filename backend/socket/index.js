@@ -45,6 +45,52 @@ export function userRoom(userId) {
   return `user:${String(userId)}`
 }
 
+export function tripRoom(tripId) {
+  return `trip:${String(tripId)}`
+}
+
+const MAX_TRIP_ROOMS_PER_SOCKET = 10
+const OBJECT_ID = /^[a-f0-9]{24}$/i
+
+/**
+ * Trip rooms carry shared itinerary updates only. Catalog trips without an owner are never shared,
+ * because their per-user data (bookings, expenses) is private to each traveller.
+ */
+export function canJoinTripRoom(itinerary, userId) {
+  if (!itinerary || !userId) return false
+  const owner = itinerary.ownerId?._id || itinerary.ownerId
+  if (!owner) return false
+  if (String(owner) === String(userId)) return true
+  return (itinerary.collaborators || []).some((c) => String(c.userId?._id || c.userId) === String(userId))
+}
+
+async function loadTripForRoom(tripId) {
+  const { findItineraryDocument } = await import("../utils/itineraryVisibility.js")
+  const found = await findItineraryDocument(tripId, (q) => q.select("ownerId collaborators").lean())
+  return found.status === "found" ? found.itinerary : null
+}
+
+/**
+ * Join a trip room after verifying owner/collaborator access.
+ * @returns {Promise<{ ok: boolean, error?: string }>}
+ */
+export async function handleTripSubscribe(socket, tripId, { loadTrip = loadTripForRoom } = {}) {
+  const id = String(tripId || "")
+  if (!OBJECT_ID.test(id)) return { ok: false, error: "invalid_trip" }
+  const joined = [...(socket.rooms || [])].filter((r) => String(r).startsWith("trip:"))
+  if (joined.includes(tripRoom(id))) return { ok: true }
+  if (joined.length >= MAX_TRIP_ROOMS_PER_SOCKET) return { ok: false, error: "too_many_rooms" }
+  let itinerary = null
+  try {
+    itinerary = await loadTrip(id)
+  } catch {
+    return { ok: false, error: "unavailable" }
+  }
+  if (!canJoinTripRoom(itinerary, socket.userId)) return { ok: false, error: "forbidden" }
+  await socket.join(tripRoom(id))
+  return { ok: true }
+}
+
 /**
  * Attach Socket.IO Redis adapter exactly once, after Redis is ready.
  * @returns {Promise<boolean>}
@@ -72,19 +118,11 @@ export async function enableSocketRedisAdapter() {
     try {
       const { createAdapter } = await import("@socket.io/redis-adapter")
       const Redis = (await import("ioredis")).default
-      const url = resolveRedisUrl()
+      const { buildRedisOptions, resolveRedisUrl: resolveUrl } = await import("../config/redis.js")
+      const url = resolveUrl()
       if (!url) return false
 
-      const opts = {
-        maxRetriesPerRequest: null,
-        enableReadyCheck: true,
-        lazyConnect: true,
-        connectTimeout: 10_000,
-        retryStrategy(times) {
-          if (times > 40) return null
-          return Math.min(100 * 2 ** Math.min(times, 8), 15_000)
-        },
-      }
+      const opts = buildRedisOptions(url, { lazyConnect: true })
       const pubClient = new Redis(url, opts)
       const subClient = pubClient.duplicate()
       pubClient.on("error", (err) =>
@@ -176,6 +214,17 @@ export function initSocket(httpServer) {
     recordSocketConnect()
     logSocket.info("Socket connected", { userId: socket.userId, socketId: socket.id })
 
+    socket.on("trip:subscribe", async (payload, ack) => {
+      const result = await handleTripSubscribe(socket, payload?.tripId)
+      if (typeof ack === "function") ack(result)
+    })
+
+    socket.on("trip:unsubscribe", async (payload, ack) => {
+      const id = String(payload?.tripId || "")
+      if (OBJECT_ID.test(id)) await socket.leave(tripRoom(id))
+      if (typeof ack === "function") ack({ ok: true })
+    })
+
     socket.on("disconnect", (reason) => {
       recordSocketDisconnect()
       logSocket.info("Socket disconnected", { userId: socket.userId, reason })
@@ -194,6 +243,14 @@ export function getIO() {
 export function emitToUser(userId, event, payload) {
   if (!io || !userId) return false
   io.to(userRoom(userId)).emit(event, payload)
+  return true
+}
+
+/** Emit to authorized members of a trip room, optionally skipping the acting user's own sockets. */
+export function emitToTrip(tripId, event, payload, { exceptUserId = null } = {}) {
+  if (!io || !tripId) return false
+  const target = exceptUserId ? io.to(tripRoom(tripId)).except(userRoom(exceptUserId)) : io.to(tripRoom(tripId))
+  target.emit(event, payload)
   return true
 }
 

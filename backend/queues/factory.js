@@ -52,9 +52,9 @@ export async function enqueue(name, data = {}, opts = {}) {
 }
 
 /** Move permanently failed jobs into the dead-letter queue. */
-export async function moveToDeadLetter(failedJob, err) {
+export async function moveToDeadLetter(failedJob, err, deps = {}) {
   try {
-    const dlq = getQueue(QUEUE_NAMES.DEAD_LETTER)
+    const dlq = typeof deps.getQueue === "function" ? deps.getQueue(QUEUE_NAMES.DEAD_LETTER) : getQueue(QUEUE_NAMES.DEAD_LETTER)
     if (!dlq || !failedJob) return null
     const job = await dlq.add(
       "dead-letter",

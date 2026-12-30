@@ -1,9 +1,13 @@
 /**
- * Singleton Redis client (ioredis).
+ * Singleton Redis client (ioredis) for TCP Redis (incl. Upstash rediss://).
  * Lifecycle: waitForRedisReady() → BullMQ / Socket adapter.
  * App continues without Redis when REDIS_URL is unset or Redis is down.
+ *
+ * Do NOT point ioredis/BullMQ at UPSTASH_REDIS_REST_URL / REST tokens —
+ * those are HTTP-only and are ignored here.
  */
 import Redis from "ioredis"
+import "./loadEnv.js"
 import logger from "../logger/index.js"
 
 export const logRedis = logger.child({ domain: "redis" })
@@ -18,6 +22,59 @@ let lastReconnectLogAt = 0
 let ready = false
 /** @type {Promise<import("ioredis").default | null> | null} */
 let readyPromise = null
+let loggedTlsUpgrade = false
+/** Local Redis is not running. Stop reconnect storms and fail open. */
+let redisGaveUp = false
+
+function isLocalRedis(url = redisUrl()) {
+  const { host } = redisEndpoint(url)
+  return host === "127.0.0.1" || host === "localhost" || host === "::1"
+}
+
+function markRedisDown() {
+  redisGaveUp = true
+  ready = false
+  readyPromise = null
+}
+
+/**
+ * Whether this host requires TLS (Upstash / Redis Cloud style).
+ */
+export function redisRequiresTls(urlOrHost = "") {
+  const s = String(urlOrHost)
+  return (
+    s.startsWith("rediss://") ||
+    /upstash\.io/i.test(s) ||
+    /redis\.cloud\.|\.rlrcp\.com/i.test(s)
+  )
+}
+
+/**
+ * Normalize REDIS_URL for ioredis/BullMQ.
+ * Upstash requires TLS — upgrade redis://…upstash.io to rediss://.
+ */
+export function normalizeRedisUrl(raw) {
+  const trimmed = String(raw || "").trim()
+  if (!trimmed) return null
+
+  // Never feed REST URLs into ioredis
+  if (/^https?:\/\//i.test(trimmed)) {
+    logRedis.warn(
+      "REDIS_URL looks like an HTTP(S) REST endpoint — ioredis/BullMQ need rediss:// TCP. Ignoring.",
+    )
+    return null
+  }
+
+  let url = trimmed
+  if (redisRequiresTls(url) && url.startsWith("redis://")) {
+    url = `rediss://${url.slice("redis://".length)}`
+    if (!loggedTlsUpgrade) {
+      loggedTlsUpgrade = true
+      logRedis.info("Upgraded REDIS_URL to rediss:// (TLS required for this host)")
+    }
+  }
+  return url
+}
 
 /**
  * Resolved Redis URL, or null when unset / not usable in this environment.
@@ -35,28 +92,74 @@ export function resolveRedisUrl() {
     )
     return null
   }
-  return raw
+  return normalizeRedisUrl(raw)
 }
 
 function redisUrl() {
   return resolveRedisUrl()
 }
 
+/** Host and port only. Never include username, password, or the full URL. */
+export function redisEndpoint(url = redisUrl()) {
+  if (!url) return { host: null, port: null }
+  try {
+    const parsed = new URL(url)
+    return { host: parsed.hostname, port: Number(parsed.port || 6379) || 6379 }
+  } catch {
+    return { host: null, port: null }
+  }
+}
+
 /** Exponential backoff for reconnects (capped). Returning null stops reconnect. */
 function retryStrategy(times) {
+  if (redisGaveUp) return null
+  if (isLocalRedis() && times >= 2) {
+    markRedisDown()
+    return null
+  }
   if (times > 40) return null
   const delay = Math.min(100 * 2 ** Math.min(times, 8), 15_000)
-  if (times <= 2 || times % 10 === 0) {
+  // Avoid spam: first attempt is often transient during BullMQ multi-connect
+  if (times === 2 || times % 10 === 0) {
     logRedis.warn("Redis reconnect attempt", { times, delayMs: delay })
   }
   return delay
 }
 
+/** Shared ioredis options for a given Redis URL. */
+export function buildRedisOptions(url, extras = {}) {
+  const useTls = redisRequiresTls(url)
+  return {
+    maxRetriesPerRequest: null, // required by BullMQ
+    // Upstash + BullMQ: ready-check PINGs interfere with blocking worker commands
+    enableReadyCheck: !useTls,
+    connectTimeout: isLocalRedis(url) ? 1_000 : 10_000,
+    // Prefer IPv4 — avoids intermittent Upstash DNS/IPv6 issues on some hosts
+    family: 4,
+    retryStrategy,
+    reconnectOnError(err) {
+      const msg = String(err?.message || "")
+      if (msg.includes("READONLY")) return true
+      return false
+    },
+    ...(useTls ? { tls: { rejectUnauthorized: true } } : {}),
+    ...extras,
+  }
+}
+
 function rateLimitedRedisError(role, err) {
+  const message = err?.message || String(err)
+  if (/ECONNREFUSED/i.test(message) && isLocalRedis()) {
+    if (!redisGaveUp) {
+      markRedisDown()
+      logRedis.warn("Redis is not running at 127.0.0.1:6379 — cache and queues disabled")
+    }
+    return
+  }
   const now = Date.now()
   if (now - lastErrorAt > 15_000) {
     lastErrorAt = now
-    logRedis.error("Redis error", { role, message: err?.message || String(err) })
+    logRedis.error("Redis error", { role, message })
   }
 }
 
@@ -74,33 +177,19 @@ function createClient(role = "main") {
   const url = redisUrl()
   if (!url) return null
 
-  const instance = new Redis(url, {
-    maxRetriesPerRequest: null, // required by BullMQ
-    enableReadyCheck: true,
-    lazyConnect: true,
-    connectTimeout: 10_000,
-    retryStrategy,
-    reconnectOnError(err) {
-      const msg = String(err?.message || "")
-      if (msg.includes("READONLY")) return true
-      return false
-    },
-  })
+  const instance = new Redis(url, buildRedisOptions(url, { lazyConnect: true }))
 
   instance.on("connect", () => {
     logRedis.info("Redis connecting", { role })
   })
   instance.on("ready", () => {
     ready = role === "main" ? true : ready
-    if (role === "main") {
-      logRedis.info("Redis connected")
-    } else {
-      logRedis.info("Redis connected", { role })
-    }
+    logRedis.info("Redis connected", { role, ...redisEndpoint(url) })
   })
   attachSafeErrorHandler(instance, role)
   instance.on("close", () => {
     if (role === "main") ready = false
+    if (redisGaveUp) return
     const now = Date.now()
     if (now - lastReconnectLogAt > 15_000) {
       lastReconnectLogAt = now
@@ -123,7 +212,7 @@ function createClient(role = "main") {
  * Never throws for missing Redis — callers must fall back gracefully.
  */
 export async function getRedis() {
-  if (!redisUrl()) return null
+  if (!redisUrl() || redisGaveUp) return null
   if (client && ready && client.status === "ready") return client
 
   if (!client) {
@@ -158,10 +247,17 @@ export async function getRedis() {
     ready = client.status === "ready"
     return ready ? client : null
   } catch (err) {
-    logRedis.warn("Redis connect failed — failover to DB/APIs", {
-      message: err?.message || String(err),
-    })
+    const message = err?.message || String(err)
+    if (/ECONNREFUSED|ENOTFOUND|ETIMEDOUT/i.test(message)) markRedisDown()
+    if (!redisGaveUp) {
+      logRedis.warn("Redis connect failed — failover to DB/APIs", { message })
+    }
     ready = false
+    try {
+      client?.disconnect()
+    } catch {
+      /* ignore */
+    }
     return null
   } finally {
     connecting = false
@@ -175,7 +271,8 @@ export async function getRedis() {
  * @returns {Promise<import("ioredis").default | null>}
  */
 export async function waitForRedisReady({ timeoutMs = 20_000 } = {}) {
-  if (!redisUrl()) return null
+  if (!redisUrl() || redisGaveUp) return null
+  const budget = isLocalRedis() ? Math.min(timeoutMs, 2_000) : timeoutMs
 
   if (client && ready && client.status === "ready") {
     try {
@@ -188,10 +285,10 @@ export async function waitForRedisReady({ timeoutMs = 20_000 } = {}) {
   if (readyPromise) return readyPromise
 
   readyPromise = (async () => {
-    const deadline = Date.now() + timeoutMs
+    const deadline = Date.now() + budget
     let attempt = 0
 
-    while (Date.now() < deadline) {
+    while (Date.now() < deadline && !redisGaveUp) {
       attempt += 1
       const c = await getRedis()
       if (c) {
@@ -209,7 +306,10 @@ export async function waitForRedisReady({ timeoutMs = 20_000 } = {}) {
       await new Promise((r) => setTimeout(r, delay))
     }
 
-    logRedis.warn("Redis not ready within timeout — queues deferred", { timeoutMs })
+    if (!redisGaveUp) {
+      logRedis.warn("Redis not ready — cache and queues disabled", { timeoutMs: budget })
+      markRedisDown()
+    }
     return null
   })()
 
@@ -314,17 +414,18 @@ export function getBullConnectionOptions() {
   if (!url) return null
   try {
     const u = new URL(url)
-    const useTls = u.protocol === "rediss:"
+    const useTls = redisRequiresTls(url)
     return {
       host: u.hostname,
       port: Number(u.port || 6379) || 6379,
       username: u.username ? decodeURIComponent(u.username) : undefined,
       password: u.password ? decodeURIComponent(u.password) : undefined,
       maxRetriesPerRequest: null,
-      enableReadyCheck: true,
-      connectTimeout: 10_000,
+      enableReadyCheck: !useTls,
+      connectTimeout: isLocalRedis(url) ? 1_000 : 10_000,
+      family: 4,
       retryStrategy,
-      ...(useTls ? { tls: {} } : {}),
+      ...(useTls ? { tls: { rejectUnauthorized: true } } : {}),
     }
   } catch (err) {
     logRedis.warn("Invalid REDIS_URL for BullMQ", { message: err?.message })

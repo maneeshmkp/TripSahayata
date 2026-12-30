@@ -2,6 +2,7 @@
  * Tenant resolution + plan limit middleware.
  */
 import AppError, { ErrorCodes } from "../utils/AppError.js"
+import { logHttp } from "../logger/index.js"
 import { ROLES, effectiveRoleForUser } from "../constants/rbac.js"
 import { TENANT_STATUSES } from "../constants/plans.js"
 import {
@@ -41,8 +42,9 @@ export async function resolveTenant(req, res, next) {
     }
 
     if (req.user && !tenant && req.user.tenantId) {
-      const Tenant = (await import("../models/Tenant.js")).default
-      tenant = await Tenant.findById(req.user.tenantId)
+      const { default: Tenant } = await import("../models/Tenant.js")
+      const { hotGetOrLoad } = await import("../services/hotCache.js")
+      tenant = await hotGetOrLoad(`tenant:${req.user.tenantId}`, 30_000, () => Tenant.findById(req.user.tenantId))
     }
 
     if (tenant?.status === TENANT_STATUSES.SUSPENDED && !isSuper) {
@@ -88,6 +90,13 @@ export function requirePlanLimit(resource) {
     if (!req.tenant) return next()
     const result = checkPlanLimit(req.tenant, resource)
     if (!result.ok) {
+      logHttp.warn("Plan limit exceeded", {
+        resource,
+        plan: result.plan,
+        used: result.used,
+        limit: result.limit,
+        path: req.originalUrl || req.url,
+      })
       return res.status(402).json({
         success: false,
         code: "PLAN_LIMIT_EXCEEDED",
@@ -106,11 +115,15 @@ export function trackAiUsage(req) {
   }
 }
 
-/** Express middleware: bump aiRequests when response succeeds (2xx). */
+export function responseMetersAiUsage(req, statusCode) {
+  return !req?.skipAiUsage && statusCode >= 200 && statusCode < 300
+}
+
+/** Express middleware: bump aiRequests when a metered response succeeds (2xx). */
 export function trackAiUsageOnSuccess(req, res, next) {
   const end = res.end
   res.end = function patchedEnd(...args) {
-    if (res.statusCode >= 200 && res.statusCode < 300) {
+    if (responseMetersAiUsage(req, res.statusCode)) {
       trackAiUsage(req)
     }
     return end.apply(this, args)
@@ -140,5 +153,6 @@ export default {
   requirePlanLimit,
   trackAiUsage,
   trackAiUsageOnSuccess,
+  responseMetersAiUsage,
   requireTenantRole,
 }

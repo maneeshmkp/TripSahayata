@@ -1,4 +1,4 @@
-import { formatMoney } from "../../utils/budgetCalculations"
+import { useFx } from "../../context/FxContext"
 import { expenseCategoryIcon } from "../../constants/expenseCategories"
 import { categoryStatusLabel, getCategoryAccent } from "./expenseUtils"
 
@@ -16,6 +16,7 @@ function CategoryBar({ planned, actual, percentOfCategory, accentBar }) {
 }
 
 export default function CategoryTable({ rows = [], currency }) {
+  const { formatDisplay } = useFx()
   const visible = rows.filter((r) => r.planned > 0 || r.actual > 0)
   if (!visible.length) {
     return (
@@ -29,7 +30,7 @@ export default function CategoryTable({ rows = [], currency }) {
     <div className="space-y-2">
       {visible.map((row) => {
         const accent = getCategoryAccent(row.id)
-        const status = categoryStatusLabel(row, currency)
+        const status = categoryStatusLabel(row, currency, (amount, code) => formatDisplay(amount, code).label)
         const isOver = row.status === "over"
 
         return (
@@ -50,27 +51,27 @@ export default function CategoryTable({ rows = [], currency }) {
 
                 <div className="mt-2 grid grid-cols-3 gap-1 text-center">
                   <div className="rounded-lg bg-muted/40 px-1.5 py-1.5">
-                    <p className="text-[9px] font-semibold uppercase tracking-wide text-muted-foreground">
+                    <p className="text-xs font-semibold text-muted-foreground">
                       Planned
                     </p>
                     <p className="text-xs font-medium text-foreground tabular-nums mt-0.5">
-                      {formatMoney(row.planned, currency)}
+                      {formatDisplay(row.planned, currency).label}
                     </p>
                   </div>
                   <div className="rounded-lg bg-muted/40 px-1.5 py-1.5">
-                    <p className="text-[9px] font-semibold uppercase tracking-wide text-muted-foreground">
+                    <p className="text-xs font-semibold text-muted-foreground">
                       Actual
                     </p>
                     <p className="text-xs font-semibold text-foreground tabular-nums mt-0.5">
-                      {formatMoney(row.actual, currency)}
+                      {formatDisplay(row.actual, currency).label}
                     </p>
                   </div>
                   <div className="rounded-lg bg-muted/40 px-1.5 py-1.5">
-                    <p className="text-[9px] font-semibold uppercase tracking-wide text-muted-foreground">
+                    <p className="text-xs font-semibold text-muted-foreground">
                       Status
                     </p>
                     <p
-                      className={`text-[10px] font-medium leading-tight mt-0.5 ${
+                      className={`text-xs font-medium leading-tight mt-0.5 ${
                         isOver ? "text-red-600 dark:text-red-400" : "text-muted-foreground"
                       }`}
                     >

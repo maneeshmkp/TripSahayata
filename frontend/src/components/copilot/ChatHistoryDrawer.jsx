@@ -1,14 +1,51 @@
 "use client"
 
-import { useEffect, useState } from "react"
-import { History, Trash2, Pencil, Plus, X, Loader2 } from "lucide-react"
+import { useState, useEffect } from "react"
+import { Building2, GitCompare, History, Landmark, Loader2, Map, MessageCircle, Pencil, Plane, Plus, Trash2, X } from "lucide-react"
 import { copilotAPI } from "../../services/copilotApi"
+import { filterRecentSessions, RECENT_FILTERS, recentEmptyLabel, recentThumbnailSrc } from "../../utils/recentConversations"
+
+const SUBJECT_ICONS = {
+  plan: Map,
+  compare: GitCompare,
+  hotel: Building2,
+  flight: Plane,
+  attraction: Landmark,
+  destination: Map,
+  general: MessageCircle,
+}
+
+function ConversationThumb({ session }) {
+  const [failed, setFailed] = useState(false)
+  const src = recentThumbnailSrc(session)
+  const alt = session?.thumbnail?.alt || session?.title || "Travel conversation"
+  const Icon = SUBJECT_ICONS[session?.activity?.subject] || MessageCircle
+  if (!src || failed) {
+    return (
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#eef7f0] text-[#14532d]" aria-hidden>
+        <Icon className="h-4 w-4" />
+      </span>
+    )
+  }
+  return (
+    <img
+      src={src}
+      alt={alt}
+      width={40}
+      height={40}
+      className="h-10 w-10 shrink-0 rounded-lg object-cover"
+      onError={() => setFailed(true)}
+    />
+  )
+}
 
 export default function ChatHistoryDrawer({ open, onClose, currentSessionId, onSelectSession, onNewChat }) {
   const [sessions, setSessions] = useState([])
   const [loading, setLoading] = useState(false)
   const [editingId, setEditingId] = useState(null)
   const [editTitle, setEditTitle] = useState("")
+  const [filter, setFilter] = useState("all")
+  const visibleSessions = filterRecentSessions(sessions, filter)
 
   useEffect(() => {
     if (!open) return
@@ -38,7 +75,7 @@ export default function ChatHistoryDrawer({ open, onClose, currentSessionId, onS
   if (!open) return null
 
   return (
-    <div className="absolute inset-0 z-10 bg-background/98 flex flex-col border-r border-border">
+    <div className="flex h-full min-h-[28rem] flex-col bg-white">
       <div className="flex items-center justify-between px-4 py-3 border-b border-border">
         <span className="text-sm font-semibold flex items-center gap-2">
           <History className="h-4 w-4 text-primary" />
@@ -59,15 +96,33 @@ export default function ChatHistoryDrawer({ open, onClose, currentSessionId, onS
         <Plus className="h-4 w-4" />
         New chat
       </button>
+      <div className="flex flex-wrap gap-1.5 px-3 pt-3" role="group" aria-label="Recent filters">
+        {RECENT_FILTERS.map((item) => {
+          const selected = filter === item.id
+          return (
+            <button
+              key={item.id}
+              type="button"
+              aria-pressed={selected}
+              onClick={() => setFilter(item.id)}
+              className={`min-h-9 rounded-full border px-3 text-xs font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[#14532d] ${
+                selected ? "border-[#14532d] bg-[#eef7f0] text-[#14532d]" : "border-[#e6e8ee] bg-white text-[#344054]"
+              }`}
+            >
+              {item.label}
+            </button>
+          )
+        })}
+      </div>
       <div className="flex-1 overflow-y-auto p-3 space-y-1">
         {loading ? (
           <div className="flex justify-center py-8">
             <Loader2 className="h-5 w-5 animate-spin text-primary" />
           </div>
-        ) : sessions.length === 0 ? (
-          <p className="text-xs text-muted-foreground text-center py-6">No saved chats yet</p>
+        ) : visibleSessions.length === 0 ? (
+          <p className="text-xs text-muted-foreground text-center py-6">{recentEmptyLabel(filter)}</p>
         ) : (
-          sessions.map((s) => (
+          visibleSessions.map((s) => (
             <div
               key={s.id}
               role="button"
@@ -81,6 +136,7 @@ export default function ChatHistoryDrawer({ open, onClose, currentSessionId, onS
                 currentSessionId === s.id ? "bg-primary/10 border border-primary/20" : "hover:bg-muted/60"
               }`}
             >
+              <ConversationThumb session={s} />
               <div className="flex-1 min-w-0">
                 {editingId === s.id ? (
                   <input
@@ -94,7 +150,7 @@ export default function ChatHistoryDrawer({ open, onClose, currentSessionId, onS
                 ) : (
                   <p className="text-sm font-medium truncate">{s.title}</p>
                 )}
-                <p className="text-[10px] text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   {s.lastActiveAt ? new Date(s.lastActiveAt).toLocaleDateString() : ""}
                 </p>
               </div>

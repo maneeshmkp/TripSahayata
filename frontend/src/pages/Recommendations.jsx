@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useEffect } from "react"
-import { useSearchParams } from "react-router-dom"
+import { Link, useSearchParams } from "react-router-dom"
 import { MapPin, Calendar, Tag, Compass, Loader2, Star } from "lucide-react"
 import { recommendationAPI } from "../services/api"
 import ItineraryCard from "../components/ItineraryCard"
@@ -88,20 +88,21 @@ const Recommendations = () => {
   }
 
   return (
-    <div className="form-page py-8">
+    <div className="min-h-[calc(100vh-4rem)] bg-[color:var(--tp-page)] py-8">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        {/* Header */}
-        <div className="text-center mb-8">
-          <h1 className="font-heading font-bold text-3xl md:text-4xl text-gray-900 mb-4">
-            Get Personalized Recommendations
-          </h1>
-          <p className="text-lg text-gray-600 max-w-2xl mx-auto">
-            Tell us what you're looking for and we'll suggest the perfect itineraries for your next adventure
+        <div className="mb-10 max-w-2xl">
+          <p className="tp-eyebrow">Inspiration</p>
+          <h1 className="tp-h1 mt-2">Travel inspiration</h1>
+          <p className="tp-lead mt-3">
+            Browse destinations and refine by nights, style, and budget—then open matching itineraries.{" "}
+            <Link to="/discover" className="font-semibold text-[color:var(--tp-blue)]">
+              Search places on Discover
+            </Link>
+            .
           </p>
         </div>
 
-        {/* Criteria Form */}
-        <div className="form-card mb-8 space-y-5">
+        <div className="rounded-3xl border border-[color:var(--tp-border)] bg-[color:var(--tp-surface)] mb-8 p-5 sm:p-6 space-y-5 shadow-[var(--tp-shadow-subtle)]">
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
             <div className="space-y-1">
               <label className="form-label-inline">

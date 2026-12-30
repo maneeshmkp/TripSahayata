@@ -39,3 +39,7 @@ backend/docs/openapi/.cache/
 
 # Markdown files
 *.md
+!README.md
+!DEPLOYMENT.md
+!.github/SECRETS.md
+!backend/knowledge/CORPUS.md

@@ -1,9 +1,11 @@
 "use client"
+import { useFx } from "../../context/FxContext"
 
 import { Sparkles } from "lucide-react"
-import { formatMoney, DEFAULT_CURRENCY } from "../../utils/budgetCalculations"
+import { DEFAULT_CURRENCY } from "../../utils/budgetCalculations"
 
 export default function InsightsCard({ insights = [], recommendations = {}, currency = DEFAULT_CURRENCY }) {
+  const { formatDisplay } = useFx()
   return (
     <div className="space-y-4">
       {insights.length > 0 ? (
@@ -27,7 +29,7 @@ export default function InsightsCard({ insights = [], recommendations = {}, curr
           <div className="mt-2 grid grid-cols-2 gap-2 text-xs text-muted-foreground">
             <span>Best month: {recommendations.bestMonth}</span>
             <span>Duration: {recommendations.recommendedDuration} days</span>
-            <span>Budget: {formatMoney(recommendations.estimatedBudget, currency)}</span>
+            <span>Budget: {formatDisplay(recommendations.estimatedBudget, currency).label}</span>
           </div>
           {recommendations.activities?.length ? (
             <p className="text-xs mt-2 text-muted-foreground">

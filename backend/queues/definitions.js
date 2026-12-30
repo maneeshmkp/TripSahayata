@@ -14,6 +14,10 @@ export const QUEUE_NAMES = Object.freeze({
   CLEANUP_REDIS: "cleanup-redis-keys",
   CLEANUP_LOGS: "cleanup-old-logs",
   CLEANUP_UPLOADS: "cleanup-temp-uploads",
+  DOCUMENT_TRASH_PURGE: "document-trash-purge",
+  DOCUMENT_IMPORT_PURGE: "document-import-purge",
+  PREMIUM_LIFECYCLE: "premium-lifecycle",
+  KNOWLEDGE_INGEST: "knowledge-ingest",
   /** Permanently failed jobs land here after retries are exhausted. */
   DEAD_LETTER: "dead-letter",
 })
@@ -95,6 +99,24 @@ export const REPEAT_SCHEDULES = Object.freeze([
     jobId: "sched:cleanup-uploads",
     every: 12 * 60 * 60 * 1000,
     description: "Temporary upload cleanup",
+  },
+  {
+    queue: QUEUE_NAMES.DOCUMENT_TRASH_PURGE,
+    jobId: "sched:document-trash-purge",
+    every: 24 * 60 * 60 * 1000,
+    description: "Permanently delete trash documents older than 30 days",
+  },
+  {
+    queue: QUEUE_NAMES.DOCUMENT_IMPORT_PURGE,
+    jobId: "sched:document-import-purge",
+    every: 30 * 60 * 1000,
+    description: "Delete expired pending document-import staging files",
+  },
+  {
+    queue: QUEUE_NAMES.PREMIUM_LIFECYCLE,
+    jobId: "sched:premium-lifecycle",
+    every: 15 * 60 * 1000,
+    description: "Premium trial/paid expiry and renewal reminders",
   },
 ])
 

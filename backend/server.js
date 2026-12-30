@@ -1,8 +1,19 @@
 import http from "http"
 import app from "./app.js"
 import { initSocket, enableSocketRedisAdapter, closeSocketRedisAdapter } from "./socket/index.js"
-import { startNotificationScheduler } from "./utils/notificationScheduler.js"
-import { startFlightTrackingPoller } from "./services/flightTracking/flightPollingService.js"
+import { startNotificationScheduler, stopNotificationScheduler } from "./utils/notificationScheduler.js"
+import {
+  startDocumentTrashPurgeScheduler,
+  stopDocumentTrashPurgeScheduler,
+} from "./utils/documentTrashPurgeScheduler.js"
+import {
+  startDocumentImportPurgeScheduler,
+  stopDocumentImportPurgeScheduler,
+} from "./utils/documentImportPurgeScheduler.js"
+import {
+  startFlightTrackingPoller,
+  stopFlightTrackingPoller,
+} from "./services/flightTracking/flightPollingService.js"
 import { isGoogleGeocodingConfigured } from "./services/geocodingService.js"
 import { isAmadeusConfigured } from "./services/amadeusClient.js"
 import { isSerpApiConfigured } from "./services/serpApiClient.js"
@@ -16,46 +27,64 @@ import {
 } from "./config/redis.js"
 import { startQueueWorkers, closeQueues, startScheduler } from "./queues/index.js"
 import { bootstrapDomainEvents } from "./events/index.js"
+import {
+  resolveAppRole,
+  shouldRunApiSurface,
+  shouldRunBackgroundJobs,
+} from "./config/appRole.js"
+import mongoose from "mongoose"
 import FlightStatus from "./models/FlightStatus.js"
 import logger from "./logger/index.js"
 import { logStartup } from "./middlewares/requestMetrics.js"
 
 const PORT = process.env.PORT || 5000
+const appRole = resolveAppRole()
+const runApi = shouldRunApiSurface(appRole)
+const runJobs = shouldRunBackgroundJobs(appRole)
 
 bootstrapDomainEvents()
 
 const httpServer = http.createServer(app)
-initSocket(httpServer)
+if (runApi) {
+  initSocket(httpServer)
+}
 
 const server = httpServer.listen(PORT, () => {
   logStartup("Server listening", {
     port: PORT,
     env: process.env.NODE_ENV || "development",
     node: process.version,
+    appRole,
   })
-  logger.info(`Backend API available at http://localhost:${PORT}/api`)
+  if (runApi) {
+    logger.info(`Backend API available at http://localhost:${PORT}/api`, { appRole })
+  } else {
+    logger.info(`Worker process listening for health on port ${PORT}`, { appRole })
+  }
 
-  // Sequenced infra boot (does not block HTTP bind)
   startInfrastructure()
     .then(() => {
       logOptionalIntegrations()
-      logger.info("Application ready")
+      logger.info("Application ready", { appRole })
     })
     .catch((err) => {
-      logger.warn("Infrastructure startup error", { message: err?.message })
+      logger.warn("Infrastructure startup error", { message: err?.message, appRole })
       logOptionalIntegrations()
     })
 })
 
 /**
- * Ordered startup: Redis → BullMQ → Socket adapter → Mongo indexes.
- * Falls back to in-process pollers when Redis is unavailable.
+ * Ordered startup: Redis → (optional) BullMQ/schedulers → (optional) Socket adapter.
+ * APP_ROLE=api skips workers/schedulers; APP_ROLE=worker skips Socket.IO adapter.
+ * Unset APP_ROLE keeps legacy combined behavior.
  */
 async function startInfrastructure() {
   if (!isRedisConfigured()) {
     logger.warn("Redis: not configured — set REDIS_URL for caching / BullMQ / Socket scale-out")
-    startNotificationScheduler()
-    startFlightTrackingPoller()
+    if (runJobs) {
+      startNotificationScheduler()
+      startFlightTrackingPoller()
+    }
     await verifyFlightStatusIndexes()
     return
   }
@@ -64,42 +93,66 @@ async function startInfrastructure() {
   if (!redis) {
     logger.warn("BullMQ unavailable — using in-process notification/flight pollers", {
       reason: "unreachable",
+      appRole,
     })
-    startNotificationScheduler()
-    startFlightTrackingPoller()
+    if (runJobs) {
+      startNotificationScheduler()
+      startDocumentTrashPurgeScheduler()
+      startDocumentImportPurgeScheduler()
+      startFlightTrackingPoller()
+    }
     await verifyFlightStatusIndexes()
     return
   }
 
-  // "Redis connected" already logged by redis.js on ready
+  if (runJobs) {
+    const result = await startQueueWorkers()
+    if (result?.started) {
+      try {
+        const sched = await startScheduler()
+        logger.info("Background job scheduler ready", { ...sched, appRole })
+      } catch (err) {
+        logger.warn("Scheduler start failed", { message: err.message, appRole })
+        startDocumentTrashPurgeScheduler()
+        startDocumentImportPurgeScheduler()
+      }
+    } else {
+      logger.warn("BullMQ unavailable — using in-process notification/flight pollers", {
+        reason: result?.reason,
+        appRole,
+      })
+      startNotificationScheduler()
+      startDocumentTrashPurgeScheduler()
+      startDocumentImportPurgeScheduler()
+      startFlightTrackingPoller()
+    }
 
-  const result = await startQueueWorkers()
-  if (result?.started) {
-    try {
-      const sched = await startScheduler()
-      logger.info("Background job scheduler ready", sched)
-    } catch (err) {
-      logger.warn("Scheduler start failed", { message: err.message })
+    if (process.env.LEGACY_POLLERS === "true") {
+      startNotificationScheduler()
+      startFlightTrackingPoller()
+      logger.warn("Legacy pollers enabled (LEGACY_POLLERS=true) — may duplicate BullMQ schedules")
     }
   } else {
-    logger.warn("BullMQ unavailable — using in-process notification/flight pollers", {
-      reason: result?.reason,
-    })
-    startNotificationScheduler()
-    startFlightTrackingPoller()
+    logger.info("APP_ROLE=api — BullMQ workers and schedulers not started on this process")
   }
 
-  if (process.env.LEGACY_POLLERS === "true") {
-    startNotificationScheduler()
-    startFlightTrackingPoller()
-    logger.warn("Legacy pollers enabled (LEGACY_POLLERS=true) — may duplicate BullMQ schedules")
+  if (runApi) {
+    await enableSocketRedisAdapter()
   }
 
-  await enableSocketRedisAdapter()
   await verifyFlightStatusIndexes()
 }
 
 async function verifyFlightStatusIndexes() {
+  if (mongoose.connection.readyState !== 1) {
+    mongoose.connection.once("connected", () => {
+      verifyFlightStatusIndexes().catch((err) => {
+        logger.warn("Mongo index sync skipped", { message: err?.message })
+      })
+    })
+    logger.info("Mongo index sync deferred until the database is connected")
+    return
+  }
   try {
     await FlightStatus.syncIndexes()
     logger.info("Mongo indexes verified")
@@ -140,6 +193,19 @@ function logOptionalIntegrations() {
   } else {
     logger.info(`Document storage: ${storage}`)
   }
+
+  try {
+    // Lazy import — avoid coupling server boot to payment SDK when unused
+    import("./services/payments/providers/index.js")
+      .then(({ describePaymentProviderConfig }) => {
+        logger.info("Payment provider config", describePaymentProviderConfig())
+      })
+      .catch((err) => {
+        logger.warn("Payment provider config unavailable", { message: err?.message })
+      })
+  } catch (err) {
+    logger.warn("Payment provider config unavailable", { message: err?.message })
+  }
 }
 
 server.on("error", (err) => {
@@ -151,7 +217,15 @@ server.on("error", (err) => {
 })
 
 async function gracefulShutdown(signal) {
-  logger.info(`${signal} received — shutting down`)
+  logger.info(`${signal} received — shutting down`, { appRole })
+  try {
+    stopNotificationScheduler()
+    stopDocumentTrashPurgeScheduler()
+    stopDocumentImportPurgeScheduler()
+    stopFlightTrackingPoller()
+  } catch {
+    /* ignore */
+  }
   server.close(async () => {
     try {
       await closeQueues()

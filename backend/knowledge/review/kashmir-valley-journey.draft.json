@@ -1,0 +1,7 @@
+{
+  "reviewOnly": true,
+  "superseded": true,
+  "verificationStatus": "pending",
+  "notAnApprovedCorpus": true,
+  "note": "This 4-day seed proposal is not the current Jammu & Kashmir draft. Use jammu-kashmir-vaishno-devi.draft.json. Do not ingest this file."
+}

@@ -28,25 +28,33 @@ export default function CollapsibleSection({
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="flex items-center gap-2 text-left group min-w-0"
+        className="-m-1 flex min-h-11 min-w-0 flex-1 items-center gap-2.5 rounded-lg p-1 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         aria-expanded={open}
       >
-        {Icon ? <Icon className="h-4 w-4 text-primary shrink-0" /> : null}
-        <span className="font-heading font-semibold text-sm sm:text-base truncate">{title}</span>
+        {Icon ? (
+          <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+            <Icon className="h-4 w-4" aria-hidden />
+          </span>
+        ) : null}
+        <span className="min-w-0">
+          <span className="block truncate text-base font-semibold text-foreground sm:text-[1.0625rem]">{title}</span>
+          {description ? <span className="mt-0.5 block text-sm text-muted-foreground">{description}</span> : null}
+        </span>
         {badge}
         <ChevronDown
-          className={`h-4 w-4 text-muted-foreground transition-transform ${open ? "rotate-180" : ""}`}
+          className={`ml-auto h-5 w-5 shrink-0 text-muted-foreground transition-transform ${open ? "rotate-180" : ""}`}
+          aria-hidden
         />
       </button>
       {allowFullscreen && open ? (
         <button
           type="button"
           onClick={() => setFullscreen(true)}
-          className="text-muted-foreground hover:text-foreground transition-colors shrink-0"
+          className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
           title="Open fullscreen"
           aria-label="Open fullscreen"
         >
-          <Maximize2 className="h-4 w-4" />
+          <Maximize2 className="h-4 w-4" aria-hidden />
         </button>
       ) : null}
     </div>
@@ -54,11 +62,8 @@ export default function CollapsibleSection({
 
   return (
     <>
-      <section className="bg-card border border-border/60 rounded-xl p-4 sm:p-5 shadow-sm">
+      <section className="tp-card p-4 sm:p-5">
         {Header}
-        {description && open ? (
-          <p className="text-xs text-muted-foreground mt-1">{description}</p>
-        ) : null}
         <div
           className={`grid transition-all duration-300 ease-out ${
             open ? "grid-rows-[1fr] opacity-100 mt-4" : "grid-rows-[0fr] opacity-0"
@@ -69,16 +74,16 @@ export default function CollapsibleSection({
       </section>
 
       {fullscreen ? (
-        <div className="fixed inset-0 z-[60] bg-background/95 backdrop-blur-sm overflow-y-auto">
-          <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-border bg-background/90 px-4 py-3 backdrop-blur">
+        <div className="fixed inset-0 z-[60] overflow-y-auto bg-background" role="dialog" aria-modal="true" aria-label={title}>
+          <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-border bg-card px-4 py-3">
             <div className="flex items-center gap-2 min-w-0">
-              {Icon ? <Icon className="h-5 w-5 text-primary shrink-0" /> : null}
-              <span className="font-heading font-semibold truncate">{title}</span>
+              {Icon ? <Icon className="h-5 w-5 text-primary shrink-0" aria-hidden /> : null}
+              <span className="truncate text-lg font-semibold">{title}</span>
             </div>
             <button
               type="button"
               onClick={() => setFullscreen(false)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-sm hover:bg-muted"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-border px-4 text-sm font-medium hover:bg-muted"
             >
               <X className="h-4 w-4" />
               Close

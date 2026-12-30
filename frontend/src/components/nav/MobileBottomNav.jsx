@@ -2,24 +2,31 @@
 
 import { Link, useLocation } from "react-router-dom"
 import { MOBILE_BOTTOM_NAV, MOBILE_BOTTOM_NAV_GUEST, isNavActive } from "./navConfig"
+import { useI18n } from "../../context/I18nContext"
 
-export default function MobileBottomNav({ isAuthenticated, onProfileOpen, hidden = false }) {
+const ITEM =
+  "relative flex min-h-14 flex-col items-center justify-center gap-1 text-xs font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+
+export default function MobileBottomNav({ isAuthenticated, onProfileOpen, profileOpen = false, hidden = false }) {
   const location = useLocation()
+  const { t } = useI18n()
   if (hidden) return null
   const items = isAuthenticated ? MOBILE_BOTTOM_NAV : MOBILE_BOTTOM_NAV_GUEST
 
   return (
     <nav
-      className="md:hidden fixed bottom-0 inset-x-0 z-50 border-t border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80"
+      className="md:hidden fixed bottom-0 inset-x-0 z-50 border-t border-border bg-card pb-[env(safe-area-inset-bottom)] shadow-[0_-1px_3px_rgba(11,59,36,0.05)]"
       aria-label="Mobile navigation"
     >
-      <div className="grid grid-cols-5 h-16">
+      <div className={`grid ${items.length === 4 ? "grid-cols-4" : "grid-cols-5"}`}>
         {items.map((item) => {
           const Icon = item.icon
           const isProfile = item.href === "__profile__"
-          const active = isProfile
-            ? false
-            : isNavActive(location.pathname, item.href)
+          const active = isProfile ? profileOpen : isNavActive(location.pathname, item.href)
+          const tone = active ? "text-primary font-semibold" : "text-muted-foreground hover:text-foreground"
+          const indicator = active ? (
+            <span className="absolute top-0 left-1/2 h-0.5 w-8 -translate-x-1/2 rounded-full bg-primary" aria-hidden />
+          ) : null
 
           if (isProfile) {
             return (
@@ -27,11 +34,14 @@ export default function MobileBottomNav({ isAuthenticated, onProfileOpen, hidden
                 key={item.name}
                 type="button"
                 onClick={onProfileOpen}
-                className="flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium text-muted-foreground hover:text-foreground transition-colors focus:outline-none focus-visible:text-primary"
+                className={`${ITEM} ${tone}`}
                 aria-label="Open profile menu"
+                aria-expanded={profileOpen}
+                aria-haspopup="dialog"
               >
-                <Icon className="h-5 w-5" />
-                {item.name}
+                {indicator}
+                <Icon className="h-5 w-5" aria-hidden />
+                {item.labelKey ? t(item.labelKey) : item.name}
               </button>
             )
           }
@@ -41,13 +51,13 @@ export default function MobileBottomNav({ isAuthenticated, onProfileOpen, hidden
               key={item.href}
               to={item.href}
               aria-current={active ? "page" : undefined}
-              className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-colors focus:outline-none focus-visible:text-primary ${
-                active ? "text-primary" : "text-muted-foreground hover:text-foreground"
-              }`}
+              className={`${ITEM} ${tone}`}
             >
-              <Icon className={`h-5 w-5 ${active ? "scale-110" : ""} transition-transform`} />
-              {item.name}
-              {active ? <span className="sr-only"> (current)</span> : null}
+              {indicator}
+              <span className={`inline-flex h-7 w-12 items-center justify-center rounded-full ${active ? "bg-primary/10" : ""}`}>
+                <Icon className="h-5 w-5" aria-hidden />
+              </span>
+              <span className="-mt-0.5">{item.labelKey ? t(item.labelKey) : item.name}</span>
             </Link>
           )
         })}

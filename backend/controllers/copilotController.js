@@ -1,6 +1,8 @@
 import ChatSession from "../models/ChatSession.js"
 import { runCopilotChat, chunkTextForStream } from "../services/copilot/copilotService.js"
+import { applyTravelAgentPreview, cancelTravelAgentPreview, runTravelAgent } from "../services/aiAgent/agentService.js"
 import { loadExpenseSummary } from "../services/copilot/copilotContext.js"
+import { conversationPreview } from "../services/copilot/conversationPreview.js"
 import { createTripExpense, deleteTripExpense } from "../services/expenseService.js"
 
 function badRequest(res, message) {
@@ -14,6 +16,7 @@ function aiErrorResponse(res, err) {
       : 503
   return res.status(status).json({
     success: false,
+    ...(err?.code ? { code: err.code } : {}),
     message: err?.message || "Copilot request failed",
   })
 }
@@ -46,6 +49,8 @@ export const copilotChat = async (req, res) => {
         itineraryUpdated: result.itineraryUpdated,
         itinerary: result.itinerary,
         sessionId: result.sessionId,
+        ...(result.citations ? { citations: result.citations } : {}),
+        ...(result.knowledge ? { knowledge: result.knowledge } : {}),
       },
     })
   } catch (err) {
@@ -101,14 +106,51 @@ export const copilotChatStream = async (req, res) => {
         itinerary: result.itinerary,
         sessionId: result.sessionId,
         demo: result.demo,
+        ...(result.citations ? { citations: result.citations } : {}),
+        ...(result.knowledge ? { knowledge: result.knowledge } : {}),
       })}\n\n`,
     )
     res.end()
   } catch (err) {
     if (!res.headersSent) return aiErrorResponse(res, err)
-    res.write(`event: error\ndata: ${JSON.stringify({ message: err.message })}\n\n`)
+    res.write(`event: error\ndata: ${JSON.stringify({ message: err.message, status: err.clientStatus || null, code: err.code || null })}\n\n`)
     res.end()
   }
+}
+
+/** POST /api/chat/agent */
+export const travelAgentTurn = async (req, res) => {
+  try {
+    const message = String(req.body?.message || "").trim()
+    if (!message) return badRequest(res, "message is required")
+    if (!req.body?.tripId && !req.body?.itineraryId) return badRequest(res, "tripId is required")
+    const data = await runTravelAgent({
+      userId: req.user._id,
+      tripId: req.body.tripId || req.body.itineraryId,
+      message,
+      agentState: req.body.agentState || {},
+    })
+    res.json({ success: true, data })
+  } catch (err) {
+    const status = err.statusCode || 500
+    res.status(status).json({ success: false, message: err.message || "Agent request failed" })
+  }
+}
+
+/** POST /api/chat/agent/apply */
+export const travelAgentApply = async (req, res) => {
+  try {
+    const data = await applyTravelAgentPreview({ userId: req.user._id, token: req.body?.token })
+    res.json({ success: true, data })
+  } catch (err) {
+    const status = err.statusCode || 500
+    res.status(status).json({ success: false, message: err.message || "Could not apply changes" })
+  }
+}
+
+/** POST /api/chat/agent/cancel */
+export const travelAgentCancel = async (req, res) => {
+  res.json({ success: true, data: cancelTravelAgentPreview() })
 }
 
 /** GET /api/chat/sessions */
@@ -117,18 +159,23 @@ export const listSessions = async (req, res) => {
     const sessions = await ChatSession.find({ userId: req.user._id })
       .sort({ lastActiveAt: -1 })
       .limit(50)
-      .select("title itineraryId lastActiveAt createdAt updatedAt")
+      .select("title itineraryId lastActiveAt createdAt planDraft messages")
       .lean()
 
     res.json({
       success: true,
-      data: sessions.map((s) => ({
-        id: String(s._id),
-        title: s.title,
-        itineraryId: s.itineraryId ? String(s.itineraryId) : null,
-        lastActiveAt: s.lastActiveAt,
-        createdAt: s.createdAt,
-      })),
+      data: sessions.map((s) => {
+        const preview = conversationPreview(s)
+        return {
+          id: String(s._id),
+          title: s.title,
+          itineraryId: s.itineraryId ? String(s.itineraryId) : null,
+          lastActiveAt: s.lastActiveAt,
+          createdAt: s.createdAt,
+          activity: { plan: preview.plan, compare: preview.compare, subject: preview.subject },
+          thumbnail: preview.thumbnail,
+        }
+      }),
     })
   } catch (err) {
     res.status(500).json({ success: false, message: err.message })

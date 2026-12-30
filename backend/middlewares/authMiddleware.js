@@ -4,7 +4,10 @@ import { attachAuthContext } from "./rbac.js"
 import { resolveTenant } from "./tenant.js"
 import { effectiveRoleForUser, resolvePermissions } from "../constants/rbac.js"
 import { findActiveSession } from "../services/sessionService.js"
+import { runWithAiLanguage } from "../localization/aiLocale.js"
 import { recordSecurityEvent } from "../services/security/securityMetrics.js"
+import { hotGetOrLoad } from "../services/hotCache.js"
+import { classifyTokenLoadError } from "./authLoadError.js"
 
 const getJwtSecret = () => {
   const secret = process.env.JWT_SECRET
@@ -35,7 +38,7 @@ async function loadUserFromToken(token) {
     }
   }
 
-  const user = await User.findById(userId).select("-password")
+  const user = await hotGetOrLoad(`user:${userId}`, 15_000, () => User.findById(userId).select("-password"))
   if (!user) return null
 
   user._jwtClaims = {
@@ -60,6 +63,27 @@ function rejectSuspended(user, res) {
   return false
 }
 
+function sendTokenLoadError(res, err, ip) {
+  const failure = classifyTokenLoadError(err)
+  if (failure.recordInvalidJwt) {
+    recordSecurityEvent("invalid_jwt", { reason: err?.code || err?.name, ip })
+  }
+  return res.status(failure.statusCode).json(failure.body)
+}
+
+export const authDependencies = {
+  loadUserFromToken,
+  attachAuthContext,
+  resolveTenant,
+}
+
+function nextWithLanguage(req, next) {
+  return (err) => {
+    if (err) return next(err)
+    return runWithAiLanguage(req.user?.preferences?.language, () => next())
+  }
+}
+
 /** Sets req.user when a valid Bearer token is present; otherwise continues anonymously. */
 const optionalProtect = async (req, res, next) => {
   try {
@@ -75,7 +99,7 @@ const optionalProtect = async (req, res, next) => {
     if (user && user.status !== "suspended") {
       req.user = user
       attachAuthContext(req, res, () => {})
-      return resolveTenant(req, res, next)
+      return resolveTenant(req, res, nextWithLanguage(req, next))
     }
   } catch {
     /* anonymous */
@@ -89,6 +113,7 @@ const protect = async (req, res, next) => {
     if (!authHeader || !authHeader.startsWith("Bearer ")) {
       return res.status(401).json({
         success: false,
+        code: "NO_TOKEN",
         message: "No authentication token found",
       })
     }
@@ -97,27 +122,16 @@ const protect = async (req, res, next) => {
     if (!token) {
       return res.status(401).json({
         success: false,
+        code: "NO_TOKEN",
         message: "No authentication token found",
       })
     }
 
     let user
     try {
-      user = await loadUserFromToken(token)
+      user = await authDependencies.loadUserFromToken(token)
     } catch (err) {
-      if (err.name === "TokenExpiredError") {
-        return res.status(401).json({
-          success: false,
-          code: "TOKEN_EXPIRED",
-          message: "Access token expired",
-        })
-      }
-      recordSecurityEvent("invalid_jwt", { reason: err.code || err.name, ip: req.ip })
-      return res.status(401).json({
-        success: false,
-        code: err.code || "INVALID_JWT",
-        message: err.message || "Invalid or expired token",
-      })
+      return sendTokenLoadError(res, err, req.ip)
     }
 
     if (!user) {
@@ -130,14 +144,10 @@ const protect = async (req, res, next) => {
     if (rejectSuspended(user, res)) return
 
     req.user = user
-    attachAuthContext(req, res, () => {})
-    return resolveTenant(req, res, next)
+    authDependencies.attachAuthContext(req, res, () => {})
+    return authDependencies.resolveTenant(req, res, nextWithLanguage(req, next))
   } catch (error) {
-    recordSecurityEvent("invalid_jwt", { reason: error.name, ip: req.ip })
-    return res.status(401).json({
-      success: false,
-      message: "Invalid or expired token",
-    })
+    return sendTokenLoadError(res, error, req.ip)
   }
 }
 

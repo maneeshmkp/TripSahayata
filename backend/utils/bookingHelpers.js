@@ -86,6 +86,21 @@ export function serializeBooking(doc) {
     })),
     attachmentCount: (b.attachments || []).length,
     expenseId: b.expenseId ? String(b.expenseId) : null,
+    recordKind: b.recordKind || "manual",
+    plannedCost: b.plannedCost == null ? null : Number(b.plannedCost),
+    actualBookingCost: b.actualBookingCost == null ? null : Number(b.actualBookingCost),
+    providerUrl: b.providerUrl || "",
+    providerKey: b.providerKey || "",
+    providerBookingId: b.providerBookingId || "",
+    transportNumber: b.transportNumber || "",
+    coach: b.coach || "",
+    planLink: b.planLink?.itemKey
+      ? {
+          kind: b.planLink.kind,
+          dayNumber: b.planLink.dayNumber,
+          itemKey: b.planLink.itemKey,
+        }
+      : null,
     createdAt: b.createdAt,
     updatedAt: b.updatedAt,
   }

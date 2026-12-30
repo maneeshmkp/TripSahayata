@@ -9,6 +9,7 @@ import {
   persistAuthSession,
   setAuthUser,
 } from "../utils/authStorage"
+import { currentUserFromMeResponse, shouldClearSessionAfterCurrentUserError } from "../utils/currentUserSession"
 
 const AuthContext = createContext(null)
 
@@ -36,15 +37,15 @@ export function AuthProvider({ children }) {
       .getCurrentUser()
       .then((res) => {
         if (cancelled) return
-        const me = res.data?.user ?? res.data?.data?.user ?? res.data?.data
+        const me = currentUserFromMeResponse(res.data)
         if (me) {
           setUser(me)
           setAuthUser(me)
         }
       })
-      .catch(() => {
+      .catch((error) => {
         if (cancelled) return
-        persistSession(null, null, null)
+        if (shouldClearSessionAfterCurrentUserError(error)) persistSession(null, null, null)
       })
     return () => {
       cancelled = true
@@ -86,6 +87,28 @@ export function AuthProvider({ children }) {
     return data
   }, [])
 
+  const loginWithGoogle = useCallback(async (credential) => {
+    if (!credential) {
+      const err = new Error("Google sign-in was cancelled.")
+      err.code = "GOOGLE_CANCELLED"
+      throw err
+    }
+    const accessToken = credential && typeof credential === "object" ? String(credential.accessToken || "").trim() : ""
+    const response = await authAPI.google({
+      ...(accessToken ? { accessToken } : { credential }),
+      deviceId: getOrCreateDeviceId(),
+      deviceName: typeof navigator !== "undefined" ? navigator.userAgent.slice(0, 80) : "",
+    })
+    const data = response.data
+    if (!data?.success || !(data.token || data.accessToken)) {
+      throw new Error(data?.message || "Unable to sign in with Google. Please try again.")
+    }
+    const applied = applyAuthPayload(data)
+    setToken(applied.token)
+    setUser(applied.user)
+    return data
+  }, [])
+
   const logout = useCallback(async () => {
     try {
       await authAPI.logout()
@@ -119,6 +142,7 @@ export function AuthProvider({ children }) {
       isAuthenticated,
       login,
       signup,
+      loginWithGoogle,
       logout,
       logoutAll,
       setUser: (next) => {
@@ -126,7 +150,7 @@ export function AuthProvider({ children }) {
         setAuthUser(next)
       },
     }),
-    [token, user, isAuthenticated, login, signup, logout, logoutAll],
+    [token, user, isAuthenticated, login, signup, loginWithGoogle, logout, logoutAll],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

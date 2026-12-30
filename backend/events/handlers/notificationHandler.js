@@ -1,6 +1,6 @@
 import { on } from "../EventBus.js"
 import { DOMAIN_EVENTS } from "../catalog.js"
-import { createNotification } from "../../services/notifications/notificationService.js"
+import { buildActionUrl, createNotification } from "../../services/notifications/notificationService.js"
 import { NOTIFICATION_TYPES } from "../../constants/notificationTypes.js"
 
 /**
@@ -47,6 +47,11 @@ async function notifyOnEvent(payload, ctx) {
       title: "AI itinerary ready",
       message: "Your personalized itinerary was generated.",
       priority: "MEDIUM",
+      actionUrl: buildActionUrl(
+        payload.itineraryId || payload.tripId
+          ? `/itineraries/${payload.itineraryId || payload.tripId}`
+          : "/ai-itinerary",
+      ),
     },
   }
 
@@ -60,7 +65,7 @@ async function notifyOnEvent(payload, ctx) {
     title: spec.title,
     message: spec.message,
     priority: spec.priority,
-    actionUrl: payload.actionUrl || "",
+    actionUrl: payload.actionUrl || spec.actionUrl || "",
     metadata: {
       domainEvent: ctx.eventName,
       eventId: ctx.eventId,

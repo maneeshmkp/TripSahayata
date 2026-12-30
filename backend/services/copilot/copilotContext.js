@@ -1,6 +1,7 @@
 import Itinerary from "../../models/Itinerary.js"
 import { loadExpenseSummary as loadExpenseSummaryFromService } from "../../services/expenseService.js"
 import { computeBudgetInsight } from "../../utils/budgetCalculations.js"
+import { travelProfileContextBlock } from "../../utils/travelProfile.js"
 
 /**
  * Build a compact itinerary snapshot for LLM + tool context.
@@ -55,7 +56,7 @@ export async function loadExpenseSummary(userId, itineraryId) {
   return loadExpenseSummaryFromService(userId, itineraryId)
 }
 
-export function buildCopilotContextBlock({ itinerary, expenses, planDraft }) {
+export function buildCopilotContextBlock({ itinerary, expenses, planDraft, travelProfile } = {}) {
   const parts = []
   if (itinerary) {
     parts.push(`ACTIVE_ITINERARY:\n${JSON.stringify(itinerary, null, 0).slice(0, 12000)}`)
@@ -66,5 +67,7 @@ export function buildCopilotContextBlock({ itinerary, expenses, planDraft }) {
   if (expenses) {
     parts.push(`TRIP_EXPENSES:\n${JSON.stringify(expenses)}`)
   }
+  const profile = travelProfileContextBlock(travelProfile)
+  if (profile) parts.push(profile)
   return parts.join("\n\n")
 }

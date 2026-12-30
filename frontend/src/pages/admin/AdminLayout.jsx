@@ -16,9 +16,10 @@ import {
   Radio,
   Server,
   Building2,
+  CreditCard,
 } from "lucide-react"
 import { useAuth } from "../../context/AuthContext"
-import { hasPermission, roleLabel } from "../../utils/rbac"
+import { hasPermission, roleLabel, isAdminLike } from "../../utils/rbac"
 
 /** Shared admin console pages (Admin portal). */
 const ADMIN_NAV = [
@@ -32,6 +33,13 @@ const ADMIN_NAV = [
   { path: "events", label: "Events", icon: Radio, perm: "admin:monitoring" },
   { path: "queues", label: "Queues", icon: Server, perm: "admin:monitoring" },
   { path: "security", label: "Security", icon: Shield, perm: "admin:monitoring" },
+  {
+    path: "subscriptions",
+    label: "Subscriptions",
+    icon: CreditCard,
+    perm: null,
+    adminOrSuperOnly: true,
+  },
   { path: "notifications", label: "Notifications", icon: Bell, perm: "admin:notifications" },
 ]
 
@@ -61,6 +69,7 @@ export default function AdminLayout({ variant = "admin" }) {
 
   const items = navDefs
     .filter((item) => {
+      if (item.adminOrSuperOnly && !isAdminLike(user)) return false
       if (!item.perm) return true
       if (isSuper) return true
       if (item.perm === "admin:users" && hasPermission(user, "support:assist")) return true
@@ -76,7 +85,7 @@ export default function AdminLayout({ variant = "admin" }) {
       <div className="mx-auto flex max-w-7xl gap-0 md:gap-6 px-0 md:px-4 py-0 md:py-6">
         <aside className="hidden md:flex w-60 shrink-0 flex-col rounded-2xl border border-slate-200/80 bg-white/80 backdrop-blur p-4 shadow-sm">
           <div className="mb-6 px-2">
-            <p className="text-[10px] uppercase tracking-[0.2em] text-slate-500">TravelPlan</p>
+            <p className="text-xs font-semibold text-slate-500">Tripसहायता</p>
             <h1 className="font-serif text-xl text-slate-900">{isSuper ? "Super Admin" : "Admin"}</h1>
             <p className="mt-1 text-xs text-slate-500 truncate">{roleLabel(user?.role)}</p>
           </div>

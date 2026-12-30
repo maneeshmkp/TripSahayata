@@ -20,7 +20,7 @@ export function notificationIconType(type) {
   if (type.startsWith("COLLAB_")) return "users"
   if (type.startsWith("BOOKING_")) return "ticket"
   if (type.startsWith("DOCUMENT_")) return "file-text"
-  if (type === "AI_REMINDER") return "sparkles"
+  if (type === "AI_REMINDER" || type === "STORY_READY") return "sparkles"
   return "bell"
 }
 

@@ -1,9 +1,9 @@
 "use client"
+import { useFx } from "../../context/FxContext"
 
 import { useEffect, useState } from "react"
 import { Download, FileText, Wallet } from "lucide-react"
 import { DEFAULT_CURRENCY } from "../../constants/currencies"
-import { formatMoney } from "../../utils/budgetCalculations"
 import { useExpenseReport } from "../../hooks/useExpenseReport"
 import ExpenseSkeleton from "./ExpenseSkeleton"
 import ExpenseSummary from "./ExpenseSummary"
@@ -22,6 +22,7 @@ export default function ExpenseTracker({
   totalDays = 1,
   tripTitle,
 }) {
+  const { formatDisplay } = useFx()
   const {
     report,
     categories,
@@ -131,7 +132,7 @@ export default function ExpenseTracker({
       {report?.otherCurrencyTotals?.length > 0 ? (
         <p className="text-xs text-muted-foreground rounded-lg bg-muted/30 border border-border/40 px-3 py-2">
           Also logged:{" "}
-          {report.otherCurrencyTotals.map((row) => formatMoney(row.total, row.currency)).join(" · ")}
+          {report.otherCurrencyTotals.map((row) => formatDisplay(row.total, row.currency).label).join(" · ")}
           {" "}(excluded from {currency} totals)
         </p>
       ) : null}

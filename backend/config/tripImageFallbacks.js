@@ -21,6 +21,14 @@ export const WIKIMEDIA = {
     "https://upload.wikimedia.org/wikipedia/commons/thumb/3/31/Mall_Road_shimla.jpg/1280px-Mall_Road_shimla.jpg",
   hawaMahalJaipur:
     "https://upload.wikimedia.org/wikipedia/commons/thumb/1/13/Hawa_Mahal_in_Jaipur_03-2016_img3.jpg/1280px-Hawa_Mahal_in_Jaipur_03-2016_img3.jpg",
+  konarkSunTemple:
+    "https://upload.wikimedia.org/wikipedia/commons/thumb/4/4a/Konark_Sun_Temple.jpg/1280px-Konark_Sun_Temple.jpg",
+  jagannathPuri:
+    "https://upload.wikimedia.org/wikipedia/commons/thumb/5/55/Jagannath_Temple%2C_Puri.jpg/1280px-Jagannath_Temple%2C_Puri.jpg",
+  prayagrajSangam:
+    "https://upload.wikimedia.org/wikipedia/commons/thumb/0/06/Prayagraj_Sangam_2.jpg/1280px-Prayagraj_Sangam_2.jpg",
+  triveniSangam:
+    "https://upload.wikimedia.org/wikipedia/commons/thumb/5/58/The_Triveni_Sangam%2CPrayagraj.jpg/1280px-The_Triveni_Sangam%2CPrayagraj.jpg",
 }
 
 /** Verified working Unsplash photo IDs (invalid IDs return HTTP 404). */
@@ -144,6 +152,15 @@ export const TRIP_IMAGE_FALLBACKS = [
     ),
   },
   {
+    patterns: [/\bodisha\b/i, /konark/i, /jagannath/i, /\bpuri\b/i, /bhubaneswar/i],
+    cover: cover(
+      WIKIMEDIA.konarkSunTemple,
+      "Konark Sun Temple, Odisha, India",
+      "Konark Sun Temple Odisha India",
+      [WIKIMEDIA.jagannathPuri],
+    ),
+  },
+  {
     patterns: [/rameswaram/i, /ramanathaswamy/i],
     cover: cover(
       WIKIMEDIA.ramanathaswamyRameswaram,
@@ -207,6 +224,15 @@ export const TRIP_IMAGE_FALLBACKS = [
     ),
   },
   {
+    patterns: [/prayagraj/i, /allahabad/i, /triveni/i, /\bsangam\b/i],
+    cover: cover(
+      WIKIMEDIA.prayagrajSangam,
+      "Triveni Sangam, Prayagraj, India",
+      "Triveni Sangam Prayagraj India",
+      [WIKIMEDIA.triveniSangam],
+    ),
+  },
+  {
     patterns: [/agra/i, /taj mahal/i, /tajganj/i],
     cover: cover(
       VERIFIED_UNSPLASH.tajMahal,
@@ -256,21 +282,21 @@ export const TRIP_IMAGE_FALLBACKS = [
     ),
   },
   {
+    patterns: [/\bphuket\b/i, /patong/i, /phi phi/i, /kata beach/i],
+    cover: cover(
+      VERIFIED_UNSPLASH.phuketResort,
+      "Phuket, Thailand",
+      "Phuket Thailand",
+      [VERIFIED_UNSPLASH.thailandBeach],
+    ),
+  },
+  {
     patterns: [/\bkrabi\b/i, /railay/i, /ao nang/i, /tiger cave/i],
     cover: cover(
       VERIFIED_UNSPLASH.krabiKarst,
       "Krabi limestone cliffs, Thailand",
       "Krabi Railay Beach Thailand",
       [VERIFIED_UNSPLASH.krabiBeach, VERIFIED_UNSPLASH.andamanBoats, VERIFIED_UNSPLASH.thailandBeach],
-    ),
-  },
-  {
-    patterns: [/\bphuket\b/i, /patong/i, /phi phi/i, /kata beach/i, /big buddha.*phuket/i],
-    cover: cover(
-      VERIFIED_UNSPLASH.phuketCoast,
-      "Phuket coastline, Thailand",
-      "Phuket beach Thailand",
-      [VERIFIED_UNSPLASH.phuketResort, VERIFIED_UNSPLASH.thailandBeach, VERIFIED_UNSPLASH.beach],
     ),
   },
   {

@@ -12,7 +12,6 @@ import {
 } from "../controllers/flights/flightTrackingController.js"
 
 const router = express.Router()
-router.use(protect)
 
 function handleValidation(req, res, next) {
   const errors = validationResult(req)
@@ -22,11 +21,13 @@ function handleValidation(req, res, next) {
   next()
 }
 
-router.get("/history", getHistory)
-router.get("/status/:flightNumber", getStatus)
-router.post("/track", body("tripId").isMongoId(), handleValidation, postTrack)
-router.post("/refresh/:id", param("id").isMongoId(), handleValidation, postRefresh)
-router.delete("/track/:id", param("id").isMongoId(), handleValidation, deleteTrack)
-router.get("/trip/:tripId", param("tripId").isMongoId(), handleValidation, getTripFlightsHandler)
+// Auth is per-route. This router does not handle GET /, so public flight search
+// mounted later at /flights can run when no tracking route matches.
+router.get("/history", protect, getHistory)
+router.get("/status/:flightNumber", protect, getStatus)
+router.post("/track", protect, body("tripId").isMongoId(), handleValidation, postTrack)
+router.post("/refresh/:id", protect, param("id").isMongoId(), handleValidation, postRefresh)
+router.delete("/track/:id", protect, param("id").isMongoId(), handleValidation, deleteTrack)
+router.get("/trip/:tripId", protect, param("tripId").isMongoId(), handleValidation, getTripFlightsHandler)
 
 export default router

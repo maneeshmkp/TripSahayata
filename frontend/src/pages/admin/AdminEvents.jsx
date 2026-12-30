@@ -92,7 +92,7 @@ export default function AdminEvents() {
                     {row.eventName} · {row.subscriber}
                   </p>
                   <p className="text-xs text-red-600/90 break-all">{row.message}</p>
-                  <p className="text-[10px] text-slate-400 mt-0.5">{row.at}</p>
+                  <p className="text-xs text-slate-400 mt-0.5">{row.at}</p>
                 </li>
               ))
             )}

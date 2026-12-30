@@ -114,6 +114,37 @@ export const aiRateLimiter = createRateLimiter({
   keyFn: (req) => req.user?.id || req.ip,
 })
 
+/** Expensive itinerary optimization applies: 8 / hour per user. */
+export const aiOptimizeRateLimiter = createRateLimiter({
+  prefix: "ai-optimize",
+  max: 8,
+  windowSeconds: 60 * 60,
+  keyFn: (req) => req.user?._id || req.user?.id || req.ip,
+})
+
+/** Discovery search: 40 / minute per IP. Tighter than general public APIs to protect providers. */
+export const discoveryRateLimiter = createRateLimiter({
+  prefix: "discovery",
+  max: Number(process.env.DISCOVERY_RATE_LIMIT_MAX || 40),
+  windowSeconds: 60,
+})
+
+/** Travel Mode reads: 60 / minute per user. Socket-driven refreshes are debounced client-side. */
+export const travelModeRateLimiter = createRateLimiter({
+  prefix: "travel-mode",
+  max: Number(process.env.TRAVEL_MODE_RATE_LIMIT_MAX || 60),
+  windowSeconds: 60,
+  keyFn: (req) => req.user?._id || req.user?.id || req.ip,
+})
+
+/** Memory writes and lists: 30 / minute per user. Fail-open matches the shared limiter. */
+export const memoryRateLimiter = createRateLimiter({
+  prefix: "memory",
+  max: Number(process.env.MEMORY_RATE_LIMIT_MAX || 30),
+  windowSeconds: 60,
+  keyFn: (req) => req.user?._id || req.user?.id || req.ip,
+})
+
 /** Public APIs: 60 / minute */
 export const publicApiRateLimiter = createRateLimiter({
   prefix: "public",
@@ -137,6 +168,8 @@ export default {
   refreshRateLimiter,
   otpRateLimiter,
   aiRateLimiter,
+  discoveryRateLimiter,
   publicApiRateLimiter,
   globalApiRateLimiter,
+  memoryRateLimiter,
 }

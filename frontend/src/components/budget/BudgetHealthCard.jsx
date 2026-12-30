@@ -1,9 +1,10 @@
 "use client"
+import { useFx } from "../../context/FxContext"
 
-import { formatMoney } from "../../utils/budgetCalculations"
 import { healthColor } from "../../constants/budgetOptimization"
 
 export default function BudgetHealthCard({ score, label, currency, expenseIntegration }) {
+  const { formatDisplay } = useFx()
   const display = score ?? "—"
   const percentUsed = expenseIntegration?.percentUsed
 
@@ -32,11 +33,11 @@ export default function BudgetHealthCard({ score, label, currency, expenseIntegr
         <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
           <div>
             <p className="text-muted-foreground">Planned</p>
-            <p className="font-medium">{formatMoney(expenseIntegration.planned, currency)}</p>
+            <p className="font-medium">{formatDisplay(expenseIntegration.planned, currency).label}</p>
           </div>
           <div>
             <p className="text-muted-foreground">Actual</p>
-            <p className="font-medium">{formatMoney(expenseIntegration.actual, currency)}</p>
+            <p className="font-medium">{formatDisplay(expenseIntegration.actual, currency).label}</p>
           </div>
         </div>
       ) : null}

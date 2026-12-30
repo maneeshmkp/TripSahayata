@@ -1,0 +1,46 @@
+{
+  "reviewOnly": true,
+  "notAnApprovedCorpus": true,
+  "verificationStatus": "pending",
+  "authority": "The confirmed firsthand account is the proposed narrative. The five-day MongoDB itinerary is comparison only. It is not the trip length, and its hotel names and activity descriptions are not firsthand facts.",
+  "userProvidedContext": "The narrative in text is an anonymized account of this shared trip. No names, account data, or unrelated private memories are included.",
+  "proposedDuration": "The confirmed dates run from December 20 through December 26. No year was stated. A night count was not stated. This is not the old card's 7 nights or its 5 stored days.",
+  "unresolvedReviewNote": "The old MongoDB card stores 7 nights, the model would store totalDays 8, and that record has 5 day documents. None of those counts is the firsthand duration.",
+  "proposedRecord": {
+    "sourceUrl": null,
+    "sourceKey": "tripsahayata:guide:jammu-kashmir-vaishno-devi",
+    "sourceKeyStatus": "Matches the first-party source key rule. This draft is not ingested or published, and verificationStatus stays pending.",
+    "title": "Jammu Kashmir & Vaishno Devi Spiritual + Scenic Trip",
+    "destination": "Jammu & Kashmir, India",
+    "destinationStatus": "Proposed retrieval string. Retrieval matches this exact string. The firsthand account names Sonipat, Katra, Srinagar, Sonamarg, Dal Lake, and Pahalgam. Gulmarg was not visited. This draft is not ingested or published.",
+    "language": "en",
+    "licenseNote": "The user authorized TripSahayata to use this anonymized firsthand narrative so other users can read this group's route and reported budget. Permission covers only this shared trip. It does not cover other trips, identity, account data, or private memories. It is not independent verification, and it does not publish this draft.",
+    "licenseNoteStatus": "Permission recorded for this narrative only. verificationStatus remains pending. This note does not verify prices, times, or places.",
+    "verificationStatus": "pending"
+  },
+  "generatedItineraryComparisonOnly": {
+    "record": "MongoDB itinerary titled Jammu Kashmir & Vaishno Devi Spiritual + Scenic Trip",
+    "notUsedAsNarrative": true,
+    "storedCounts": { "numberOfNights": 7, "modelTotalDays": 8, "storedDayCount": 5 },
+    "differences": [
+      "That record lists Vaishno Devi twice. The firsthand account has one pilgrimage.",
+      "That record names Hotel Rama Trident, New Jacquline Heritage Houseboat, and Hotel Pahalgam Retreat. The user did not confirm those names.",
+      "That record lists a Gulmarg visit. The group skipped Gulmarg.",
+      "That record lists Katra market, Shalimar Bagh, Nishat Bagh, Pari Mahal, a Gulmarg gondola, a golf course, Strawberry Valley, Aru Valley, and Betaab Valley. The group did not report those as this trip.",
+      "That record uses a 600-1500 USD listing budget. The group's own estimate was about ₹9,000–₹10,000 per person, and that figure is not a verified current price.",
+      "That record does not mention Sonipat Junction, the December 20 train, Katra railway arrival, the RFID card, Ardhkuwari Temple, Baba Bhairavnath Temple, the December 22 bus, Srinagar Railway Station, Sonamarg, or Mini Switzerland Valley."
+    ]
+  },
+  "excludedFromFirsthandText": [
+    "Second Vaishno Devi visit",
+    "Gulmarg as a visited place or activity",
+    "Generated hotel names",
+    "Generated clock times, durations, and activity descriptions",
+    "Listing description, highlights, USD budget, and December-February marketing line",
+    "Shalimar Bagh, Nishat Bagh, Pari Mahal, Aru Valley, Betaab Valley, gondola, golf course, and Katra market"
+  ],
+  "text": "This is one group's reported experience, not a general recommendation and not a current price list. A group of 8 college friends made this trip. No year is stated. Names are not included.\n\nThe group estimated the historical cost at approximately ₹9,000–₹10,000 per person. That figure is their estimate. It is not a verified price and it is not a current fare.\n\nDecember 20. The group departed from Sonipat Junction Railway Station by train at approximately 7–8 PM. The exact departure time is uncertain.\n\nDecember 21. The group arrived at Katra Railway Station around 10–11 AM. They obtained the required RFID card and completed travel formalities. Around 10–11 AM they began one Vaishno Devi pilgrimage. On that same pilgrimage they visited Vaishno Devi, Ardhkuwari Temple, and Baba Bhairavnath Temple. These were not separate visits and not a second pilgrimage. They completed it around midnight–1 AM, at the boundary between December 21 and December 22.\n\nDecember 22. The group returned to Katra Railway Station around 3–5 AM. They took a bus to Srinagar at approximately 4 AM. They reached Srinagar Railway Station around 3–4 PM, booked a cab, checked into a hotel, and had dinner. The hotel name was not stated.\n\nDecember 23. The group visited Sonamarg, spent the day there, and returned around 6–7 PM. They had dinner and stayed overnight on a houseboat on Dal Lake. The houseboat name was not stated.\n\nDecember 24. The group took a shikara ride and toured Dal Lake. They packed and left for Pahalgam. The departure time was not stated.\n\nDecember 25. The group stayed in Pahalgam, visited Mini Switzerland Valley and other local attractions, and had dinner. The other attractions were not named.\n\nDecember 26. The group departed Pahalgam in the morning, travelled to Katra, and returned to Sonipat by train from Katra. Exact arrival and departure times are unknown.\n\nGulmarg was not visited. The group skipped it because snowfall was not present at the time and it was not included in their package.",
+  "reviewQuestions": [
+    "What were the unnamed Pahalgam attractions, if they should be indexed?"
+  ]
+}

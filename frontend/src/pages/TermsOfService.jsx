@@ -19,7 +19,7 @@ const TermsOfService = () => {
 
         <div className="mt-10 space-y-6 text-sm leading-relaxed text-muted-foreground">
           <p>
-            By accessing or using TravelPlan, you agree to these terms. If you do not agree, please do not use the
+            By accessing or using Tripसहायता, you agree to these terms. If you do not agree, please do not use the
             service.
           </p>
           <section className="space-y-2">

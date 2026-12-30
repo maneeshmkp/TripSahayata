@@ -18,11 +18,6 @@ import {
   getBusRecommendations,
   getTrainRecommendations,
 } from "./transportRecommendationService.js"
-import {
-  mockHotels,
-  mockFlights,
-  mockActivities,
-} from "./mockAvailabilityService.js"
 
 export function isRealAvailabilityEnabled() {
   return isSerpApiConfigured() || isAmadeusConfigured()
@@ -56,37 +51,35 @@ function activitiesUnavailableError() {
   return err
 }
 
-async function withMockFallback(kind, params, fetcher, mockFn) {
+/**
+ * Flight search order: SerpAPI when configured, otherwise Amadeus, otherwise 503.
+ * A provider failure is an error. It does not return substitute inventory.
+ */
+export function describeFlightSearchChain() {
+  if (isSerpApiConfigured()) return ["serpapi"]
+  if (isAmadeusConfigured()) return ["amadeus"]
+  return ["unconfigured"]
+}
+
+export function resolveAvailabilityFailure(err) {
+  if (isSerpApiNoResultsError(err)) {
+    return { thrown: false, demo: false, source: "serpapi", data: [], warning: err.message }
+  }
+  if (String(err.message || "").toLowerCase().includes("geocode")) {
+    return { thrown: false, demo: false, source: "serpapi", data: [], warning: err.message }
+  }
+  return { thrown: true }
+}
+
+async function withProviderResult(kind, params, fetcher) {
   try {
-    const data = await fetcher(params)
-    return data
+    return await fetcher(params)
   } catch (err) {
     console.warn(`[availability] ${kind} error:`, err.message)
-    if (isSerpApiNoResultsError(err)) {
-      return {
-        demo: false,
-        source: "serpapi",
-        data: [],
-        warning: err.message,
-      }
-    }
-    if (String(err.message || "").toLowerCase().includes("geocode")) {
-      return {
-        demo: false,
-        source: "serpapi",
-        data: [],
-        warning: err.message,
-      }
-    }
-    if (process.env.ALLOW_MOCK_AVAILABILITY === "true") {
-      return {
-        demo: true,
-        source: "mock-fallback",
-        data: mockFn(params),
-        warning: err.message,
-      }
-    }
-    throw err
+    const resolved = resolveAvailabilityFailure(err)
+    if (resolved.thrown) throw err
+    const { thrown, ...result } = resolved
+    return result
   }
 }
 
@@ -94,70 +87,74 @@ export async function getHotelsAvailability(params) {
   const { withCache, RedisKeys, TTL, stableHash } = await import("../utils/cacheHelpers.js")
   return withCache(RedisKeys.bookingHotels(stableHash(params)), TTL.BOOKING_SEARCH, async () => {
     if (isSerpApiConfigured()) {
-      return withMockFallback("SerpAPI hotels", params, async (p) => {
+      return withProviderResult("SerpAPI hotels", params, async (p) => {
         const data = await fetchSerpApiHotels(p)
-        return { demo: false, source: "serpapi", data }
-      }, mockHotels)
+        const { enrichHotelsWithGoogleRatings } = await import("./discovery/hotelGoogleRating.js")
+        const search = isGooglePlacesConfigured()
+          ? (await import("./googlePlacesAvailabilityService.js")).searchHotelPlaceCandidates
+          : null
+        return { demo: false, source: "serpapi", data: await enrichHotelsWithGoogleRatings(data, { search }) }
+      })
     }
 
     if (isAmadeusConfigured()) {
-      return withMockFallback("Amadeus hotels", params, async (p) => {
+      return withProviderResult("Amadeus hotels", params, async (p) => {
         const data = await fetchAmadeusHotels(p)
         return { demo: false, source: "amadeus", data }
-      }, mockHotels)
+      })
     }
 
     throw unavailableError("hotels")
-  })
+  }, { coalesce: true })
 }
 
 export async function getFlightsAvailability(params) {
   const { withCache, RedisKeys, TTL, stableHash } = await import("../utils/cacheHelpers.js")
   return withCache(RedisKeys.bookingFlights(stableHash(params)), TTL.BOOKING_SEARCH, async () => {
     if (isSerpApiConfigured()) {
-      return withMockFallback("SerpAPI flights", params, async (p) => {
+      return withProviderResult("SerpAPI flights", params, async (p) => {
         const data = await fetchSerpApiFlights(p)
         return { demo: false, source: "serpapi", data }
-      }, mockFlights)
+      })
     }
 
     if (isAmadeusConfigured()) {
-      return withMockFallback("Amadeus flights", params, async (p) => {
+      return withProviderResult("Amadeus flights", params, async (p) => {
         const data = await fetchAmadeusFlights(p)
         return { demo: false, source: "amadeus", data }
-      }, mockFlights)
+      })
     }
 
     throw unavailableError("flights")
-  })
+  }, { coalesce: true })
 }
 
 export async function getActivitiesAvailability(params) {
   const { withCache, RedisKeys, TTL, stableHash } = await import("../utils/cacheHelpers.js")
   return withCache(RedisKeys.bookingActivities(stableHash(params)), TTL.BOOKING_SEARCH, async () => {
     if (isSerpApiConfigured()) {
-      return withMockFallback("SerpAPI activities", params, async (p) => {
+      return withProviderResult("SerpAPI activities", params, async (p) => {
         const data = await fetchSerpApiActivities(p)
         return { demo: false, source: "serpapi", data }
-      }, mockActivities)
+      })
     }
 
     if (isGooglePlacesConfigured()) {
-      return withMockFallback("Google Places activities", params, async (p) => {
+      return withProviderResult("Google Places activities", params, async (p) => {
         const data = await fetchGooglePlacesActivities(p)
         return { demo: false, source: "google-places", data }
-      }, mockActivities)
+      })
     }
 
     if (isAmadeusConfigured()) {
-      return withMockFallback("Amadeus activities", params, async (p) => {
+      return withProviderResult("Amadeus activities", params, async (p) => {
         const data = await fetchAmadeusActivities(p)
         return { demo: false, source: "amadeus", data }
-      }, mockActivities)
+      })
     }
 
     throw activitiesUnavailableError()
-  })
+  }, { coalesce: true })
 }
 
 export async function getTrainsAvailability(params) {
@@ -167,7 +164,7 @@ export async function getTrainsAvailability(params) {
     source: "recommendations",
     data: getTrainRecommendations(params),
     warning: undefined,
-  }))
+  }), { coalesce: true })
 }
 
 export async function getBusesAvailability(params) {
@@ -177,5 +174,5 @@ export async function getBusesAvailability(params) {
     source: "recommendations",
     data: getBusRecommendations(params),
     warning: undefined,
-  }))
+  }), { coalesce: true })
 }

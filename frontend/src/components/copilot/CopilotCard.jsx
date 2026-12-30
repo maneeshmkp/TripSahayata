@@ -1,4 +1,6 @@
 "use client"
+import { useFx } from "../../context/FxContext"
+import { listedHotelPrice } from "../../utils/copilotPrice"
 
 import {
   Cloud,
@@ -10,14 +12,12 @@ import {
   Map,
   Sparkles,
 } from "lucide-react"
-import { formatMoney } from "../../utils/budgetCalculations"
-
 function CardShell({ icon: Icon, title, children, className = "" }) {
   return (
-    <div className={`rounded-xl border border-border/60 bg-card/80 overflow-hidden ${className}`}>
-      <div className="flex items-center gap-2 px-3 py-2 border-b border-border/50 bg-muted/30">
+    <div className={`overflow-hidden rounded-xl border border-primary/15 bg-card ${className}`}>
+      <div className="flex items-center gap-2 border-b border-primary/10 bg-primary/5 px-3 py-2">
         <Icon className="h-4 w-4 text-primary shrink-0" />
-        <span className="text-xs font-semibold text-foreground">{title}</span>
+        <span className="text-sm font-semibold text-foreground">{title}</span>
       </div>
       <div className="p-3 text-sm">{children}</div>
     </div>
@@ -30,7 +30,7 @@ function WeatherCard({ data }) {
   return (
     <CardShell icon={Cloud} title={`Weather — ${data.destination || ""}`}>
       {daily?.length ? (
-        <ul className="space-y-1.5 text-xs text-muted-foreground">
+        <ul className="space-y-1.5 text-sm text-muted-foreground">
           {daily.slice(0, 5).map((d, i) => (
             <li key={i} className="flex justify-between gap-2">
               <span>{d.date || d.dt || `Day ${i + 1}`}</span>
@@ -41,89 +41,109 @@ function WeatherCard({ data }) {
           ))}
         </ul>
       ) : (
-        <p className="text-xs text-muted-foreground">{data.tip || JSON.stringify(f).slice(0, 120)}</p>
+        <p className="text-sm text-muted-foreground">{data.tip || JSON.stringify(f).slice(0, 120)}</p>
       )}
     </CardShell>
   )
 }
 
 function FlightCard({ data }) {
+  const { formatDisplay } = useFx()
   const flights = data.flights || []
   return (
     <CardShell icon={Plane} title={`Flights — ${data.destination || ""}`}>
       {flights.length === 0 ? (
-        <p className="text-xs text-muted-foreground">No flights found.</p>
+        <p className="text-sm text-muted-foreground">No flights found.</p>
       ) : (
         <ul className="space-y-2">
           {flights.map((f, i) => (
-            <li key={i} className="flex justify-between gap-2 text-xs border-b border-border/40 pb-2 last:border-0">
-              <span className="text-foreground">{f.airline || f.name || f.departure || "Flight"}</span>
-              <span className="font-semibold text-primary shrink-0">
-                {f.price != null ? formatMoney(f.price, data.currency || "INR") : f.duration || ""}
-              </span>
+            <li key={i} className="border-b border-border/40 pb-2 text-sm last:border-0">
+              <div className="flex justify-between gap-2">
+                <span className="text-foreground">{f.airline || f.name || f.departure || "Flight"}</span>
+                <span className="shrink-0 font-semibold text-primary">
+                  {f.price != null && Number(f.price) > 0 ? formatDisplay(f.price, f.currency || data.currency || "INR").label : "Price not returned"}
+                </span>
+              </div>
+              {String(f.bookingLink || f.link || "").startsWith("https://") ? (
+                <a href={f.bookingLink || f.link} target="_blank" rel="noreferrer" className="text-xs font-semibold text-primary hover:underline">
+                  View source
+                </a>
+              ) : null}
             </li>
           ))}
         </ul>
       )}
+      {data.source ? <p className="mt-2 text-xs text-muted-foreground">Source: {data.source}</p> : null}
     </CardShell>
   )
 }
 
 function HotelCard({ data }) {
+  const { formatDisplay } = useFx()
   const hotels = data.hotels || []
   return (
     <CardShell icon={Hotel} title={`Hotels — ${data.destination || ""}`}>
       <ul className="space-y-2">
-        {hotels.map((h, i) => (
-          <li key={i} className="text-xs border-b border-border/40 pb-2 last:border-0">
+        {hotels.map((h, i) => {
+          const amount = listedHotelPrice(h)
+          return (
+          <li key={i} className="text-sm border-b border-border/40 pb-2 last:border-0">
             <div className="font-medium text-foreground">{h.name || h.title}</div>
             <div className="flex justify-between text-muted-foreground mt-0.5">
               <span>★ {h.rating || "—"}</span>
               <span className="text-primary font-semibold">
-                {h.price != null ? formatMoney(h.price || h.rate, "INR") : h.priceLevel || ""}
+                {amount != null ? formatDisplay(amount, h.currency || data.currency || "INR").label : "Price not returned"}
               </span>
             </div>
+            {String(h.bookingLink || h.bookingUrl || "").startsWith("https://") ? (
+              <a href={h.bookingLink || h.bookingUrl} target="_blank" rel="noreferrer" className="text-xs font-semibold text-primary hover:underline">
+                View source
+              </a>
+            ) : null}
           </li>
-        ))}
+          )
+        })}
       </ul>
+      {data.source ? <p className="mt-2 text-xs text-muted-foreground">Source: {data.source}</p> : null}
     </CardShell>
   )
 }
 
 function BudgetCard({ data }) {
+  const { formatDisplay } = useFx()
   return (
     <CardShell icon={Wallet} title="Budget summary">
-      <dl className="space-y-1 text-xs">
+      <dl className="space-y-1 text-sm">
         {data.planned && (
           <div className="flex justify-between">
             <dt className="text-muted-foreground">Planned</dt>
             <dd>
-              {formatMoney(data.planned.min, data.currency)} – {formatMoney(data.planned.max, data.currency)}
+              {formatDisplay(data.planned.min, data.currency).label} – {formatDisplay(data.planned.max, data.currency).label}
             </dd>
           </div>
         )}
         {data.totalEstimated != null && (
           <div className="flex justify-between">
             <dt className="text-muted-foreground">Estimated activities</dt>
-            <dd className="font-medium">{formatMoney(data.totalEstimated, data.currency || "INR")}</dd>
+            <dd className="font-medium">{formatDisplay(data.totalEstimated, data.currency || "INR").label}</dd>
           </div>
         )}
         {data.costPerDay != null && (
           <div className="flex justify-between">
             <dt className="text-muted-foreground">Per day</dt>
-            <dd>{formatMoney(data.costPerDay, data.currency || "INR")}</dd>
+            <dd>{formatDisplay(data.costPerDay, data.currency || "INR").label}</dd>
           </div>
         )}
         {data.expenses && (
           <div className="flex justify-between">
             <dt className="text-muted-foreground">Spent</dt>
-            <dd className="text-destructive">{formatMoney(data.expenses.totalSpent, data.expenses.currency)}</dd>
+            <dd className="text-destructive">{formatDisplay(data.expenses.totalSpent, data.expenses.currency).label}</dd>
           </div>
         )}
         {data.remaining != null && (
           <div className="flex justify-between font-semibold text-primary pt-1 border-t border-border/50">
             <dt>Remaining</dt>
-            <dd>{formatMoney(data.remaining, data.currency || "INR")}</dd>
+            <dd>{formatDisplay(data.remaining, data.currency || "INR").label}</dd>
           </div>
         )}
       </dl>
@@ -135,7 +155,7 @@ function PlaceCard({ data }) {
   const places = data.places || []
   return (
     <CardShell icon={Utensils} title={`${data.query || "Places"} near ${data.near || ""}`}>
-      <ul className="space-y-1.5 text-xs">
+      <ul className="space-y-1.5 text-sm">
         {places.map((p, i) => (
           <li key={i}>
             <div className="font-medium text-foreground">{p.name}</div>
@@ -150,10 +170,10 @@ function PlaceCard({ data }) {
 function MapCard({ data }) {
   return (
     <CardShell icon={Map} title="Map preview">
-      <p className="text-xs text-muted-foreground mb-2">{data.markers?.length || 0} locations · {data.action}</p>
+      <p className="text-sm text-muted-foreground mb-2">{data.markers?.length || 0} locations · {data.action}</p>
       <div className="flex flex-wrap gap-1">
         {(data.markers || []).slice(0, 4).map((m, i) => (
-          <span key={i} className="text-[10px] rounded-full bg-primary/10 text-primary px-2 py-0.5">
+          <span key={i} className="text-sm rounded-full bg-primary/10 text-primary px-2 py-0.5">
             {m.label}
           </span>
         ))}
@@ -166,7 +186,7 @@ function ItineraryCard({ data }) {
   const it = data.itinerary
   return (
     <CardShell icon={Sparkles} title="Itinerary updated">
-      <p className="text-xs text-muted-foreground">
+      <p className="text-sm text-muted-foreground">
         {it?.title} — {it?.days?.length || 0} days refreshed
       </p>
     </CardShell>
@@ -193,7 +213,7 @@ export default function CopilotCard({ card }) {
     case "destination":
       return (
         <CardShell icon={MapPin} title={card.data?.name || "Destination"}>
-          <p className="text-xs text-muted-foreground">{card.data?.description}</p>
+          <p className="text-sm text-muted-foreground">{card.data?.description}</p>
         </CardShell>
       )
     default:

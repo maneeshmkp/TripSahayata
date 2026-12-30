@@ -1,18 +1,24 @@
 "use client"
 
-import { MessageCircle } from "lucide-react"
+import { Sparkles, X } from "lucide-react"
 
-/** Single floating AI entry point (bottom-right) — replaces scattered AI cards. */
-export default function FloatingAiButton({ onClick }) {
+/** Persistent Travel Copilot launcher. High-contrast navy, not a pale icon button. */
+export default function FloatingAiButton({ open = false, onClick, className = "" }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className="fixed bottom-20 lg:bottom-6 right-4 sm:right-6 z-40 inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-primary to-secondary text-primary-foreground shadow-lg shadow-primary/30 px-4 py-3 text-sm font-semibold hover:scale-105 active:scale-95 transition-transform"
-      aria-label="Open AI travel copilot"
+      aria-expanded={open}
+      aria-controls="ask-ai-title"
+      aria-label={open ? "Close Travel Copilot" : "Open Travel Copilot"}
+      className={`fixed z-40 inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-[color:var(--tp-blue)] px-4 text-sm font-semibold text-[#062810] shadow-[0_12px_32px_rgba(0,234,91,0.35)] hover:bg-[color:var(--tp-blue-hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#067a32] focus-visible:ring-offset-2 active:bg-[color:var(--tp-blue-hover)] motion-safe:transition motion-reduce:transition-none motion-reduce:active:scale-100 ${
+        open ? "z-[210] h-11 w-11 px-0" : ""
+      } ${className}`}
     >
-      <MessageCircle className="h-5 w-5" />
-      <span className="hidden sm:inline">AI Copilot</span>
+      {open ? <X className="h-5 w-5" aria-hidden /> : <Sparkles className="h-5 w-5" aria-hidden />}
+      <span className={open ? "sr-only" : "hidden lg:inline"}>
+        {open ? "Close" : "Travel Copilot"}
+      </span>
     </button>
   )
 }

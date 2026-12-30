@@ -14,6 +14,10 @@ import { processNotificationScheduleJob } from "./notificationScheduleJob.js"
 import { processCleanupRedisJob } from "./cleanupRedisJob.js"
 import { processCleanupLogsJob } from "./cleanupLogsJob.js"
 import { processCleanupUploadsJob } from "./cleanupUploadsJob.js"
+import { processDocumentTrashPurgeJob } from "./documentTrashPurgeJob.js"
+import { processDocumentImportPurgeJob } from "./documentImportPurgeJob.js"
+import { processPremiumLifecycleJob } from "./premiumLifecycleJob.js"
+import { processKnowledgeIngestJob } from "./knowledgeIngestJob.js"
 
 export const PROCESSORS = Object.freeze({
   [QUEUE_NAMES.EMAIL]: processEmailJob,
@@ -28,6 +32,10 @@ export const PROCESSORS = Object.freeze({
   [QUEUE_NAMES.CLEANUP_REDIS]: processCleanupRedisJob,
   [QUEUE_NAMES.CLEANUP_LOGS]: processCleanupLogsJob,
   [QUEUE_NAMES.CLEANUP_UPLOADS]: processCleanupUploadsJob,
+  [QUEUE_NAMES.DOCUMENT_TRASH_PURGE]: processDocumentTrashPurgeJob,
+  [QUEUE_NAMES.DOCUMENT_IMPORT_PURGE]: processDocumentImportPurgeJob,
+  [QUEUE_NAMES.PREMIUM_LIFECYCLE]: processPremiumLifecycleJob,
+  [QUEUE_NAMES.KNOWLEDGE_INGEST]: processKnowledgeIngestJob,
   // DLQ has no business processor — jobs are retained for inspection/retry
   [QUEUE_NAMES.DEAD_LETTER]: async () => ({ acknowledged: true }),
 })

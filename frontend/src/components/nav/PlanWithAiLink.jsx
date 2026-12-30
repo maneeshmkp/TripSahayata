@@ -2,6 +2,7 @@
 
 import { Link } from "react-router-dom"
 import { MessageCircle, Sparkles } from "lucide-react"
+import { useI18n } from "../../context/I18nContext"
 
 export const PLAN_WITH_AI_HREF = "/ai-itinerary"
 
@@ -14,18 +15,21 @@ function PlanWithAiIcon({ className = "h-4 w-4" }) {
   )
 }
 
-export default function PlanWithAiLink({ isActive, onNavigate, className = "" }) {
+export default function PlanWithAiLink({ isActive, onNavigate, compact = false, className = "" }) {
+  const { t } = useI18n()
+  const label = t("navigation.planWithAi")
   return (
     <Link
       to={PLAN_WITH_AI_HREF}
       onClick={onNavigate}
       aria-current={isActive ? "page" : undefined}
-      className={`nav-plan-with-ai focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 ${
-        isActive ? "nav-plan-with-ai-active" : ""
-      } ${className}`}
+      aria-label={label}
+      className={`nav-plan-with-ai focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--tp-blue)] focus-visible:ring-offset-2 ${
+        compact ? "!h-11 !w-11 !px-0" : ""
+      } ${isActive ? "nav-plan-with-ai-active" : ""} ${className}`}
     >
       <PlanWithAiIcon />
-      <span>Plan with AI</span>
+      <span className={compact ? "sr-only" : ""}>{label}</span>
     </Link>
   )
 }

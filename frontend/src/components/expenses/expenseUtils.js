@@ -57,18 +57,18 @@ export function getBudgetTextColor(percentUsed) {
   return "text-emerald-700 dark:text-emerald-400"
 }
 
-export function getBudgetSummaryMessage(budget, currency) {
+export function getBudgetSummaryMessage(budget, currency, format = formatMoney) {
   if (!budget) return ""
   const { planned, percentUsed, exceededBy, remaining } = budget
   if (planned <= 0) return "Set a trip budget or activity costs to enable planned vs actual tracking."
-  if (exceededBy > 0) return `You exceeded your budget by ${formatMoney(exceededBy, currency)}.`
+  if (exceededBy > 0) return `You exceeded your budget by ${format(exceededBy, currency)}.`
   if (percentUsed != null && remaining >= 0) {
     return `You have spent ${Math.round(percentUsed)}% of your trip budget.`
   }
   return ""
 }
 
-export function getWarningMessage(warningLevel, budget, currency) {
+export function getWarningMessage(warningLevel, budget, currency, format = formatMoney) {
   if (!warningLevel || !budget) return null
   const { exceededBy } = budget
   switch (warningLevel) {
@@ -79,7 +79,7 @@ export function getWarningMessage(warningLevel, budget, currency) {
     case "exhausted":
       return "Budget exhausted — you've used 100% of your planned budget."
     case "over":
-      return `Over budget — exceeded by ${formatMoney(exceededBy, currency)}.`
+      return `Over budget — exceeded by ${format(exceededBy, currency)}.`
     default:
       return null
   }
@@ -111,8 +111,8 @@ export function downloadBlob(blob, filename) {
   URL.revokeObjectURL(url)
 }
 
-export function categoryStatusLabel(row, currency) {
-  if (row.status === "over") return `Over by ${formatMoney(Math.abs(row.difference), currency)}`
-  if (row.status === "under" && row.planned > 0) return `Remaining ${formatMoney(row.difference, currency)}`
+export function categoryStatusLabel(row, currency, format = formatMoney) {
+  if (row.status === "over") return `Over by ${format(Math.abs(row.difference), currency)}`
+  if (row.status === "under" && row.planned > 0) return `Remaining ${format(row.difference, currency)}`
   return "—"
 }

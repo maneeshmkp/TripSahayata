@@ -2,7 +2,7 @@ import Notification from "../../models/Notification.js"
 import NotificationSettings from "../../models/NotificationSettings.js"
 import User from "../../models/User.js"
 import { categoryForType, typesForCategory, NOTIFICATION_CATEGORIES } from "../../constants/notificationTypes.js"
-import { sendNotificationEmail } from "./notificationEmailService.js"
+import { emailAllowedBySettings, sendNotificationEmail } from "./notificationEmailService.js"
 import {
   emitNotificationNew,
   emitNotificationUpdate,
@@ -129,7 +129,7 @@ export async function createNotification({
     scheduledFor: scheduledFor || new Date(),
   })
 
-  if (sendEmail && settings.emailEnabled) {
+  if (sendEmail && emailAllowedBySettings(settings, type)) {
     const user = await User.findById(userId).select("email name")
     if (user?.email) {
       const emailPayload = {
@@ -140,6 +140,9 @@ export async function createNotification({
         actionUrl: notification.actionUrl,
         tripName: metadata.tripTitle,
         eventDate: metadata.eventDate,
+        type,
+        notificationId: String(notification._id),
+        idempotencyKey: `notification:${notification._id}`,
       }
       import("../../queues/index.js")
         .then(({ jobs }) => jobs.email(emailPayload))
@@ -409,6 +412,9 @@ export async function updateNotificationSettings(userId, body) {
     "flightReminders",
     "hotelReminders",
     "aiReminders",
+    "tripEmails",
+    "storyEmails",
+    "marketingEmails",
   ]
   const patch = {}
   for (const key of allowed) {

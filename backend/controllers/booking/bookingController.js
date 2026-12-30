@@ -16,6 +16,7 @@ import {
 import { notifyBookingEvent } from "../../services/notifications/notificationTriggers.js"
 import { NOTIFICATION_TYPES } from "../../constants/notificationTypes.js"
 import { syncTripCalendarsForUser } from "../../services/calendar/calendarSyncService.js"
+import { createBookingFromPlan, recordBookingOutcome, linkBookingDocument } from "../../services/bookings/planBooking.js"
 
 function handleError(res, err) {
   const status = err.statusCode || 500
@@ -158,6 +159,36 @@ export const getTripBookings = async (req, res) => {
 export const getTripBookingsTimeline = async (req, res) => {
   try {
     const data = await getTripTimeline(req.user._id, req.params.id)
+    res.json({ success: true, data })
+  } catch (err) {
+    handleError(res, err)
+  }
+}
+
+/** POST /api/itineraries/:id/bookings/from-plan */
+export const postBookingFromPlan = async (req, res) => {
+  try {
+    const data = await createBookingFromPlan(req.user._id, req.params.id, req.body)
+    res.status(data.duplicate ? 200 : 201).json({ success: true, data })
+  } catch (err) {
+    handleError(res, err)
+  }
+}
+
+/** POST /api/bookings/:id/record-outcome */
+export const postBookingOutcome = async (req, res) => {
+  try {
+    const data = await recordBookingOutcome(req.user._id, req.params.id, req.body)
+    res.json({ success: true, data })
+  } catch (err) {
+    handleError(res, err)
+  }
+}
+
+/** POST /api/bookings/:id/documents */
+export const postBookingDocument = async (req, res) => {
+  try {
+    const data = await linkBookingDocument(req.user._id, req.params.id, req.body.documentId)
     res.json({ success: true, data })
   } catch (err) {
     handleError(res, err)

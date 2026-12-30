@@ -4,18 +4,20 @@ import { Compass } from "lucide-react"
 import ItineraryMap from "../../ItineraryMap"
 import NearbyRecommendations from "../../nearby/NearbyRecommendations"
 import CollapsibleSection from "../CollapsibleSection"
+import { useI18n } from "../../../context/I18nContext"
 
 export default function MapTab({ ctx }) {
   const { itinerary, lookupByActivity, mapFocus } = ctx
+  const { t } = useI18n()
 
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="font-heading font-semibold text-xl">Maps & nearby</h2>
-        <p className="text-sm text-muted-foreground">Routes, walking time and nearby restaurants, hospitals, ATMs and attractions.</p>
+        <h2 className="tp-h2">{t("workspace.mapsTitle")}</h2>
+        <p className="mt-1 text-[0.9375rem] text-muted-foreground">{t("workspace.mapsLead")}</p>
       </div>
 
-      <div id="trip-map" className="bg-card border border-border/60 rounded-xl p-4 sm:p-5 shadow-sm">
+      <div id="trip-map" className="tp-card p-4 sm:p-5">
         <ItineraryMap
           days={itinerary.days}
           destination={itinerary.destination}

@@ -10,20 +10,37 @@ import {
   getExpenses,
   addExpense,
   deleteExpense,
+  travelAgentTurn,
+  travelAgentApply,
+  travelAgentCancel,
 } from "../controllers/copilotController.js"
 import { protect } from "../middlewares/authMiddleware.js"
 import { requirePermission } from "../middlewares/rbac.js"
 import { PERMISSIONS } from "../constants/rbac.js"
-import { aiRateLimiter } from "../middlewares/rateLimiter.js"
+import { aiOptimizeRateLimiter, aiRateLimiter } from "../middlewares/rateLimiter.js"
 import { requirePlanLimit, trackAiUsageOnSuccess } from "../middlewares/tenant.js"
+import { copilotRequestSkipsAiMeter } from "../services/copilot/copilotTravelActions.js"
+import { devAiQuotaBypassEnabled } from "../config/devAiQuota.js"
 
 const router = express.Router()
 const canAi = requirePermission(PERMISSIONS.AI_USE)
 const canExpenses = requirePermission(PERMISSIONS.EXPENSES_MANAGE)
-const aiGuard = [protect, canAi, requirePlanLimit("aiRequests"), trackAiUsageOnSuccess, aiRateLimiter]
+
+export function meterCopilotAi(req, res, next) {
+  if (copilotRequestSkipsAiMeter(req.body) || devAiQuotaBypassEnabled(process.env, req.hostname)) {
+    req.skipAiUsage = true
+    return next()
+  }
+  return requirePlanLimit("aiRequests")(req, res, next)
+}
+
+const aiGuard = [protect, canAi, meterCopilotAi, trackAiUsageOnSuccess, aiRateLimiter]
 
 router.post("/", ...aiGuard, copilotChat)
 router.post("/stream", ...aiGuard, copilotChatStream)
+router.post("/agent", ...aiGuard, travelAgentTurn)
+router.post("/agent/apply", ...aiGuard, aiOptimizeRateLimiter, travelAgentApply)
+router.post("/agent/cancel", ...aiGuard, travelAgentCancel)
 
 router.get("/sessions", protect, canAi, listSessions)
 router.post("/sessions", protect, canAi, createSession)

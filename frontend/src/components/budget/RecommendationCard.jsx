@@ -1,10 +1,11 @@
 "use client"
+import { useFx } from "../../context/FxContext"
 
 import { Check, X, ExternalLink } from "lucide-react"
-import { formatMoney } from "../../utils/budgetCalculations"
 import { CATEGORY_LABELS, DIFFICULTY_LABELS, impactBadgeClass } from "../../constants/budgetOptimization"
 
 export default function RecommendationCard({ rec, currency, onAccept, onReject, disabled }) {
+  const { formatDisplay } = useFx()
   const statusClass =
     rec.status === "accepted"
       ? "border-emerald-300 bg-emerald-50/50"
@@ -31,12 +32,12 @@ export default function RecommendationCard({ rec, currency, onAccept, onReject, 
 
       <div className="flex flex-wrap gap-3 text-xs">
         <span className="font-semibold text-emerald-600">
-          Save {formatMoney(rec.estimatedSavings, currency)}
+          Save {formatDisplay(rec.estimatedSavings, currency).label}
         </span>
         <span className="text-muted-foreground">Difficulty: {DIFFICULTY_LABELS[rec.difficulty] || rec.difficulty}</span>
         {rec.currentPrice > 0 ? (
           <span className="text-muted-foreground">
-            {formatMoney(rec.currentPrice, currency)} → {formatMoney(rec.suggestedPrice, currency)}
+            {formatDisplay(rec.currentPrice, currency).label} → {formatDisplay(rec.suggestedPrice, currency).label}
           </span>
         ) : null}
       </div>

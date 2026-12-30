@@ -1,10 +1,14 @@
 import crypto from "crypto"
+import { resolveSigningSecret } from "./signingSecret.js"
 
 const ALGO = "aes-256-gcm"
 const IV_LEN = 12
 
 function getKey() {
-  const secret = process.env.CALENDAR_TOKEN_SECRET || process.env.JWT_SECRET || "dev-calendar-token-secret"
+  const secret = resolveSigningSecret(
+    ["CALENDAR_TOKEN_SECRET", "JWT_SECRET"],
+    "dev-calendar-token-secret",
+  )
   return crypto.createHash("sha256").update(secret).digest()
 }
 

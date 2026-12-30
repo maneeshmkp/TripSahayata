@@ -16,7 +16,7 @@ function useCloseOnEscape(open, onClose) {
   }, [open, onClose])
 }
 
-export default function MoreMenu({ items, pathname, open, onToggle, onClose }) {
+export default function MoreMenu({ items, pathname, open, onToggle, onClose, onHero = false }) {
   const ref = useRef(null)
 
   useCloseOnEscape(open, onClose)
@@ -37,10 +37,12 @@ export default function MoreMenu({ items, pathname, open, onToggle, onClose }) {
         onClick={onToggle}
         aria-haspopup="menu"
         aria-expanded={open}
-        className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${
-          items.some((i) => isNavActive(pathname, i.href))
-            ? "bg-primary/10 text-primary"
-            : "text-muted-foreground hover:text-foreground hover:bg-muted/60"
+        className={`inline-flex min-h-11 items-center gap-1 rounded-lg px-3 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${
+          onHero
+            ? "nav-on-hero"
+            : items.some((i) => isNavActive(pathname, i.href))
+              ? "bg-primary/10 text-primary"
+              : "text-muted-foreground hover:text-foreground hover:bg-muted/60"
         }`}
       >
         <MoreHorizontal className="h-4 w-4" />

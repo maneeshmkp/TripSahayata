@@ -1,4 +1,5 @@
 "use client"
+import { useFx } from "../../context/FxContext"
 
 import { Plane, Hotel, Ticket, Loader2, Info, Train, Bus } from "lucide-react"
 import AvailabilityBadge from "./AvailabilityBadge"
@@ -8,8 +9,8 @@ import {
   TrainBookingActions,
   BusBookingActions,
 } from "./BookingCardActions"
-import { formatMoney } from "../../utils/budgetCalculations"
 import { formatTime12h } from "../../utils/formatTime12h"
+import { availabilityHotelRatingLabel } from "../../utils/hotelAvailabilityMatch"
 import { useBookingRedirect } from "../../hooks/useBookingRedirect"
 
 export function normalizeAvailabilityKey(name) {
@@ -37,7 +38,7 @@ function sourceLabel(dataSource) {
     case "mock-fallback":
       return "Estimated fares — verify on partner sites before booking"
     default:
-      return "Live prices"
+      return "Search results"
   }
 }
 
@@ -112,6 +113,7 @@ export default function TripAvailability({
   dataSource,
   destination = "",
 }) {
+  const { formatDisplay } = useFx()
   const { redirectMessage, logBookingClick, logPartnerClick } = useBookingRedirect(destination)
 
   const handleFlightBook = (flight) =>
@@ -180,8 +182,8 @@ export default function TripAvailability({
         <p className="mt-1 text-sm text-muted-foreground flex items-center gap-1.5">
           <Info className="h-3.5 w-3.5 shrink-0" />
           {isRealData
-            ? `${sourceLabel(dataSource)} — verify before booking.`
-            : "Trains & buses are curated suggestions with partner booking links. Prices are indicative."}
+            ? `${sourceLabel(dataSource)}. Prices and ratings appear only on the result that provider returned.`
+            : "Trains and buses are curated suggestions. A hotel, flight, or activity price appears only when that search returns one."}
         </p>
         {warning && (
           <p className="mt-2 text-sm text-amber-700 dark:text-amber-400" role="status">
@@ -211,9 +213,9 @@ export default function TripAvailability({
                   <span className="font-semibold text-foreground text-sm">
                     {f.isSearchFallback || f.price == null
                       ? "Check on Google Flights"
-                      : formatMoney(f.price, f.currency)}
+                      : formatDisplay(f.price, f.currency).label}
                   </span>
-                  <span className="text-[11px] text-muted-foreground text-right shrink-0">
+                  <span className="text-xs text-muted-foreground text-right shrink-0">
                     {f.seatsLeft != null && f.seatsLeft > 0
                       ? `${f.seatsLeft} seats`
                       : f.seatsLeft === 0
@@ -256,9 +258,9 @@ export default function TripAvailability({
                 </div>
                 <div className="mt-auto">
                   <span className="font-semibold text-foreground text-lg">
-                    {formatMoney(t.price, t.currency)}
+                    {formatDisplay(t.price, t.currency).label}
                   </span>
-                  <span className="block text-[11px] text-muted-foreground mt-0.5">
+                  <span className="block text-xs text-muted-foreground mt-0.5">
                     {t.priceLabel || "Typical fare"}
                     {t.distanceKm ? ` · ~${t.distanceKm} km` : ""}
                   </span>
@@ -291,9 +293,9 @@ export default function TripAvailability({
                 </div>
                 <div className="mt-auto">
                   <span className="font-semibold text-foreground text-lg">
-                    {formatMoney(b.price, b.currency)}
+                    {formatDisplay(b.price, b.currency).label}
                   </span>
-                  <span className="block text-[11px] text-muted-foreground mt-0.5">
+                  <span className="block text-xs text-muted-foreground mt-0.5">
                     {b.priceLabel || "Typical fare"}
                     {b.distanceKm ? ` · ~${b.distanceKm} km` : ""}
                   </span>
@@ -317,14 +319,14 @@ export default function TripAvailability({
                 </div>
                 <p className="text-xs text-muted-foreground mb-2">
                   {h.nights} night{h.nights === 1 ? "" : "s"}
-                  {h.rating != null ? ` · ★ ${h.rating}` : ""}
+                  {availabilityHotelRatingLabel(h)}
                 </p>
                 <div className="flex items-center justify-between gap-2 mt-auto">
                   <span className="font-semibold text-foreground text-sm">
-                    {formatMoney(h.totalPrice, h.currency)}
+                    {formatDisplay(h.totalPrice, h.currency).label}
                     <span className="text-xs font-normal text-muted-foreground"> total</span>
                   </span>
-                  <span className="text-[11px] text-muted-foreground text-right shrink-0">
+                  <span className="text-xs text-muted-foreground text-right shrink-0">
                     {h.roomsLeft != null && h.roomsLeft > 0
                       ? `${h.roomsLeft} rooms`
                       : h.roomsLeft === 0
@@ -355,9 +357,9 @@ export default function TripAvailability({
                 </div>
                 <div className="flex items-center justify-between gap-2 mt-auto pt-2">
                   <span className="font-semibold text-foreground">
-                    {formatMoney(a.price, a.currency)}
+                    {formatDisplay(a.price, a.currency).label}
                   </span>
-                  <span className="text-[11px] text-muted-foreground text-right line-clamp-2 max-w-[9rem]">
+                  <span className="text-xs text-muted-foreground text-right line-clamp-2 max-w-[9rem]">
                     {a.nextSlot
                       ? a.nextSlot
                       : a.slotsLeft != null && a.slotsLeft > 0

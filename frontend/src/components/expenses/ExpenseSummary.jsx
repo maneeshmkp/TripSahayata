@@ -1,22 +1,25 @@
-import { formatMoney } from "../../utils/budgetCalculations"
+import { useFx } from "../../context/FxContext"
+import { useI18n } from "../../context/I18nContext"
 import { getBudgetTextColor } from "./expenseUtils"
 
 export default function ExpenseSummary({ budget, currency }) {
+  const { formatDisplay } = useFx()
+  const { t } = useI18n()
   if (!budget) return null
 
   const { planned, actual, remaining, percentUsed } = budget
   const percentClass = getBudgetTextColor(percentUsed)
 
   const cards = [
-    { label: "Planned", value: formatMoney(planned, currency), tone: "default" },
-    { label: "Spent", value: formatMoney(actual, currency), tone: "default" },
+    { label: t("expenses.planned"), value: formatDisplay(planned, currency).label, tone: "default" },
+    { label: t("expenses.spent"), value: formatDisplay(actual, currency).label, tone: "default" },
     {
-      label: "Remaining",
-      value: formatMoney(remaining, currency),
+      label: t("expenses.remaining"),
+      value: formatDisplay(remaining, currency).label,
       tone: remaining < 0 ? "danger" : "success",
     },
     {
-      label: "Used",
+      label: t("expenses.used"),
       value: percentUsed != null ? `${Math.round(percentUsed)}%` : "—",
       tone: "percent",
       percentClass,
@@ -37,7 +40,7 @@ export default function ExpenseSummary({ budget, currency }) {
           key={card.label}
           className={`rounded-xl border p-3 shadow-sm ${toneStyles[card.tone]}`}
         >
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+          <p className="text-xs font-semibold text-muted-foreground">
             {card.label}
           </p>
           <p

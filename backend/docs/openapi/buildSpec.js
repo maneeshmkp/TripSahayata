@@ -145,6 +145,7 @@ Error bodies use:
       { name: "Packing", description: "AI packing lists" },
       { name: "Risk", description: "Trip risk analysis" },
       { name: "Budget", description: "AI budget optimizer" },
+      { name: "Payments", description: "Premium checkout foundation, entitlements, webhooks (Phase 3A)" },
       { name: "Availability", description: "Hotel/flight/train/bus/activity search" },
       { name: "Blogs", description: "Public travel blogs" },
       { name: "Monitoring", description: "Admin-only observability" },
@@ -981,6 +982,97 @@ function buildPaths() {
   })
   addBoth("/budget/{tripId}", {
     get: op("Budget optimizer state", { tags: ["Budget"], auth: true, operationId: "getBudget", parameters: [pathParam("tripId")] }),
+  })
+
+  // —— Payments (Phase 3A foundation; Razorpay checkout in 3B) ——
+  addBoth("/payments/catalog", {
+    get: op("Payment product catalog", {
+      tags: ["Payments"],
+      auth: true,
+      operationId: "getPaymentCatalog",
+      description: "Server-authoritative product amounts/currencies. Clients must not invent prices.",
+    }),
+  })
+  addBoth("/payments/entitlements/me", {
+    get: op("My premium entitlements", {
+      tags: ["Payments"],
+      auth: true,
+      operationId: "getMyEntitlements",
+    }),
+  })
+  addBoth("/payments", {
+    get: op("List my payments", { tags: ["Payments"], auth: true, operationId: "listMyPayments" }),
+    post: op("Create payment", {
+      tags: ["Payments"],
+      auth: true,
+      operationId: "createPayment",
+      description:
+        "Requires Idempotency-Key header. Same user+key returns the existing logical payment (multi-replica safe via Mongo unique index).",
+      parameters: [
+        {
+          name: "Idempotency-Key",
+          in: "header",
+          required: true,
+          schema: { type: "string", minLength: 8 },
+          description: "Client-generated key for safe retries across API replicas",
+        },
+      ],
+      requestBody: body({
+        type: "object",
+        properties: {
+          productCode: { type: "string", example: "premium" },
+          tripId: { type: "string", nullable: true },
+          description: { type: "string" },
+        },
+      }),
+    }),
+  })
+  addBoth("/payments/{id}", {
+    get: op("Get my payment", {
+      tags: ["Payments"],
+      auth: true,
+      operationId: "getMyPayment",
+      parameters: [pathParam("id")],
+    }),
+  })
+  addBoth("/payments/{id}/cancel", {
+    post: op("Cancel payment", {
+      tags: ["Payments"],
+      auth: true,
+      operationId: "cancelPayment",
+      parameters: [pathParam("id")],
+    }),
+  })
+  addBoth("/payments/{id}/verify", {
+    post: op("Verify payment (server-side)", {
+      tags: ["Payments"],
+      auth: true,
+      operationId: "verifyPayment",
+      description:
+        "Client sends razorpay_order_id, razorpay_payment_id, razorpay_signature after Checkout. Backend verifies HMAC with RAZORPAY_KEY_SECRET. Do not trust client success flags alone.",
+      parameters: [pathParam("id")],
+      requestBody: body({
+        type: "object",
+        properties: {
+          razorpay_order_id: { type: "string" },
+          razorpay_payment_id: { type: "string" },
+          razorpay_signature: { type: "string" },
+          providerOrderId: { type: "string" },
+          providerPaymentId: { type: "string" },
+          signature: { type: "string" },
+        },
+      }),
+    }),
+  })
+  addBoth("/payments/webhooks/{provider}", {
+    post: op("Payment provider webhook", {
+      tags: ["Payments"],
+      security: [],
+      operationId: "paymentWebhook",
+      description:
+        "Unauthenticated webhook. For provider=razorpay, verifies X-Razorpay-Signature using RAZORPAY_WEBHOOK_SECRET against the raw body. Duplicate event ids are ignored.",
+      parameters: [pathParam("provider", "Provider name", "razorpay")],
+    }),
   })
 
   // —— Availability ——

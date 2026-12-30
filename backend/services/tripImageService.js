@@ -1,5 +1,6 @@
 import Itinerary from "../models/Itinerary.js"
 import { normalizeDestination } from "../utils/geocodingQueryBuilder.js"
+import { coverForDisplay } from "./destinationImageTrust.js"
 import {
   BROKEN_UNSPLASH_PHOTO_IDS,
   GENERIC_SHARED_PHOTO_IDS,
@@ -329,6 +330,21 @@ export async function getFallbackCoverImage(trip, options = {}) {
   return finalizeCover(theme)
 }
 
+function curatedCoverForDestination(trip) {
+  const displayed = coverForDisplay(trip, null)
+  if (!displayed?.url) return null
+  return {
+    url: displayed.url,
+    alt: displayed.alt,
+    source: "curated",
+    photographer: "",
+    photographerUrl: "",
+    query: String(trip?.destination || trip || ""),
+    associated: true,
+    updatedAt: new Date(),
+  }
+}
+
 export async function getTripCoverImage(trip, options = {}) {
   const excludeStems =
     options.excludeStems || (await getUsedCoverUrlStems(options.excludeTripId || trip?._id || null))
@@ -338,15 +354,18 @@ export async function getTripCoverImage(trip, options = {}) {
     try {
       const hit = await unsplashProviderSearch(query, excludeStems)
       const cover = normalizeCoverPayload(hit, query)
-      if (cover && !isUrlExcluded(cover.url, excludeStems) && (await validateImageUrl(cover.url))) {
-        return cover
+      if (!cover?.url || isUrlExcluded(cover.url, excludeStems)) continue
+      if (!(await validateImageUrl(cover.url))) continue
+      const displayed = coverForDisplay(trip, cover)
+      if (displayed?.url && urlStem(displayed.url) === urlStem(cover.url)) {
+        return { ...cover, url: displayed.url, alt: displayed.alt, associated: true }
       }
     } catch {
       // try next query
     }
   }
 
-  return getFallbackCoverImage(trip, { excludeStems })
+  return curatedCoverForDestination(trip)
 }
 
 export function getCoverImageUrl(trip) {
@@ -419,11 +438,12 @@ export async function attachCoverImageToItinerary(itineraryDoc) {
       await itineraryDoc.save()
     }
   } catch (err) {
-    const excludeStems = await getUsedCoverUrlStems(itineraryDoc._id)
-    const fallback = await getFallbackCoverImage(itineraryDoc, { excludeStems })
-    itineraryDoc.coverImage = fallback
-    await itineraryDoc.save()
-    console.warn(`Cover image lookup failed, used fallback: ${err?.message || err}`)
+    const curated = curatedCoverForDestination(itineraryDoc)
+    if (curated?.url) {
+      itineraryDoc.coverImage = curated
+      await itineraryDoc.save()
+    }
+    console.warn(`Cover image lookup failed: ${err?.message || err}`)
   }
 }
 

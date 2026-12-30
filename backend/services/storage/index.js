@@ -124,24 +124,34 @@ export async function getSignedDownloadUrl(doc) {
   return doc.fileUrl || null
 }
 
-export async function deleteDocumentFiles(doc) {
+export async function deleteDocumentFiles(doc, { strict = false } = {}) {
   const provider = doc.storageProvider || "local"
-  if (provider === "local") {
-    await local.deleteLocal(doc.storageKey)
-    if (doc.thumbnailKey) await local.deleteLocal(doc.thumbnailKey)
-    return
-  }
-  if (provider === "cloudinary") {
-    await cloudinary.deleteCloudinary(doc.storageKey)
-    return
-  }
-  if (provider === "s3") {
-    await s3.deleteS3(doc.storageKey)
-    if (doc.thumbnailKey) await s3.deleteS3(doc.thumbnailKey)
-    return
-  }
-  if (provider === "azure") {
-    await azure.deleteAzure(doc.storageKey)
-    if (doc.thumbnailKey) await azure.deleteAzure(doc.thumbnailKey)
+  try {
+    if (provider === "local") {
+      await local.deleteLocal(doc.storageKey)
+      if (doc.thumbnailKey) await local.deleteLocal(doc.thumbnailKey)
+      return
+    }
+    if (provider === "cloudinary") {
+      await cloudinary.deleteCloudinary(doc.storageKey)
+      return
+    }
+    if (provider === "s3") {
+      await s3.deleteS3(doc.storageKey, { strict })
+      if (doc.thumbnailKey) {
+        try {
+          await s3.deleteS3(doc.thumbnailKey, { strict: false })
+        } catch {
+          /* thumbnail optional */
+        }
+      }
+      return
+    }
+    if (provider === "azure") {
+      await azure.deleteAzure(doc.storageKey)
+      if (doc.thumbnailKey) await azure.deleteAzure(doc.thumbnailKey)
+    }
+  } catch (err) {
+    if (strict) throw err
   }
 }

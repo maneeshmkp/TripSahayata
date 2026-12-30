@@ -11,11 +11,14 @@ export const KEY_PREFIX = "travelplan"
 /** TTL policy (seconds) */
 export const TTL = Object.freeze({
   AI: 24 * 60 * 60, // 24h
+  AI_CANDIDATES: 15 * 60, // 15m — last alternative options, same horizon as a preview
+  TRIP_STORY: 60 * 60, // 1h — private narrative only, never image URLs
   WEATHER: 10 * 60, // 10m
   MAPS: 24 * 60 * 60, // 24h
   PLACES: 24 * 60 * 60, // 24h
   FLIGHT: 5 * 60, // 5m
-  BOOKING_SEARCH: 5 * 60, // 5m
+  BOOKING_SEARCH: 5 * 60, // 5m — hotel/flight availability
+  DISCOVERY_PLACES: 15 * 60, // 15m — places, not live inventory
   TRIP_DASHBOARD: 5 * 60, // 5m
   ANALYTICS: 15 * 60, // 15m
   EXPENSE: 10 * 60, // 10m
@@ -24,6 +27,8 @@ export const TTL = Object.freeze({
   NOTIFICATION_RECENT: 2 * 60,
   RATE_LIMIT: 60 * 60, // default window max
   SOCKET_BUFFER: 5 * 60,
+  /** Skip repeated null-tenant document repair scans (shared across instances). */
+  DOCS_NULL_TENANT_REPAIR: 7 * 24 * 60 * 60, // 7d
 })
 
 export function hashPayload(input) {
@@ -44,10 +49,12 @@ export const RedisKeys = {
   aiBudget: (promptHash) => join("ai", "budget", promptHash),
   aiCopilot: (promptHash) => join("ai", "copilot", promptHash),
   aiGeneric: (promptHash) => join("ai", "llm", promptHash),
+  aiCandidates: (userId, tripId) => join("ai", "candidates", userId, tripId),
 
   // Weather
   weatherCurrent: (placeHash) => join("weather", "current", placeHash),
   weatherForecast: (placeHash) => join("weather", "forecast", placeHash),
+  weatherTzOffset: (placeHash) => join("weather", "tzoffset", placeHash),
 
   // Google Maps
   mapsGeocode: (queryHash) => join("maps", "geocode", queryHash),
@@ -62,6 +69,8 @@ export const RedisKeys = {
   placesAttractions: (paramsHash) => join("places", "attractions", paramsHash),
   placesHospitals: (paramsHash) => join("places", "hospitals", paramsHash),
   placesCafes: (paramsHash) => join("places", "cafes", paramsHash),
+  placeExperience: (placeHash) => join("place", "summary", placeHash),
+  discoverySearch: (kind, hash) => join("discovery", kind, hash),
 
   // Flight tracking
   flightStatus: (flightHash) => join("flight", "status", flightHash),
@@ -102,6 +111,12 @@ export const RedisKeys = {
   notifRecent: (userId) => join("notif", "recent", userId),
   notifSocketBuffer: (userId) => join("notif", "socket_buf", userId),
   notifQueue: () => join("notif", "queue"),
+
+  // Private trip story narrative. Key includes the trip and the source version.
+  tripStory: (tripId, version) => join("trip-story", tripId, version),
+
+  // Documents — per-user/tenant marker that null-tenant repair already completed
+  docsNullTenantRepaired: (userId, tenantId) => join("docs", "null_tenant_repaired", userId, tenantId),
 
   // Rate limiting
   rateLimit: (bucket, id) => join("rl", bucket, id),

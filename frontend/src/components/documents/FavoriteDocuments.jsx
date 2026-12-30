@@ -16,7 +16,7 @@ export default function FavoriteDocuments({ items = [], onOpen, onFavorite, onDo
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
       {favorites.slice(0, 4).map((doc) => (
-        <DocumentCard key={doc.id} doc={doc} compact onOpen={onOpen} onFavorite={onFavorite} onDownload={onDownload} />
+        <DocumentCard key={doc.id || doc._id} doc={doc} compact onOpen={onOpen} onFavorite={onFavorite} onDownload={onDownload} />
       ))}
     </div>
   )

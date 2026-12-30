@@ -7,6 +7,8 @@ import { validationResult } from "express-validator"
 import { mergeBudgetIntoResponse, persistItineraryBudgetTotals } from "../utils/budgetCalculations.js"
 import { buildActivityCreatePayload } from "../utils/activityPayload.js"
 import { attachCoverImageToItinerary, refreshTripCoverImage } from "../services/tripImageService.js"
+import { coverForDisplay } from "../services/destinationImageTrust.js"
+import { listUserJourneys, withJourneyCovers } from "../services/trips/userJourneys.js"
 import { buildItineraryPlaceImages } from "../services/placeImageService.js"
 import { generateItineraryPdfBuffer, safeFilename } from "../services/itineraryPdfService.js"
 import { geocodeActivityFields } from "../services/activityGeocodingService.js"
@@ -27,12 +29,33 @@ import {
 } from "../services/notifications/notificationTriggers.js"
 import { syncTripCalendarsForUser } from "../services/calendar/calendarSyncService.js"
 import { publishAsync, DOMAIN_EVENTS } from "../events/index.js"
+import logger from "../logger/index.js"
 import { getTenantContext } from "../utils/tenantScope.js"
 import {
   browseItineraryVisibilityFilter,
   canViewItineraryInBrowse,
+  findItineraryDocument,
   withBrowseItineraryScope,
 } from "../utils/itineraryVisibility.js"
+
+const tripLog = logger.child({ domain: "trip" })
+
+export function presentItinerary(doc) {
+  const data = mergeBudgetIntoResponse(doc)
+  if (!data) return data
+  data.coverImage = coverForDisplay(
+    {
+      destination: data.destination,
+      title: data.title,
+      highlights: data.highlights,
+      tags: data.tags,
+    },
+    data.coverImage,
+  )
+  return data
+}
+
+const VISIT_STATUSES = new Set(["planned", "visited", "skipped"])
 
 function escapeRegex(string) {
   return string.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
@@ -122,6 +145,18 @@ export const getSearchSuggestions = async (req, res, next) => {
   }
 }
 
+// @desc    Trips this traveler owns, plus trips where they saved their own photos
+// @route   GET /api/itineraries/journeys
+// @access  Private
+export const getMyJourneys = async (req, res, next) => {
+  try {
+    const data = withJourneyCovers(await listUserJourneys(req.user?._id || req.user?.id))
+    res.status(200).json({ success: true, data })
+  } catch (error) {
+    next(error)
+  }
+}
+
 // @desc    Get all itineraries
 // @route   GET /api/itineraries
 // @access  Public
@@ -182,7 +217,7 @@ export const getItineraries = async (req, res, next) => {
         limit: Number.parseInt(limit),
         pages: Math.ceil(total / limit) || 1,
       },
-      data: itineraries.map((doc) => mergeBudgetIntoResponse(doc)),
+      data: itineraries.map((doc) => presentItinerary(doc)),
     })
   } catch (error) {
     next(error)
@@ -194,8 +229,8 @@ export const getItineraries = async (req, res, next) => {
 // @access  Public
 export const getItinerary = async (req, res, next) => {
   try {
-    const itinerary = await withBrowseItineraryScope(req.user, () =>
-      Itinerary.findById(req.params.id)
+    const found = await findItineraryDocument(req.params.id, (query) =>
+      query
         .select("+collaborateToken")
         .populate({
           path: "days",
@@ -207,6 +242,7 @@ export const getItinerary = async (req, res, next) => {
         .populate("ownerId", "name email")
         .populate("collaborators.userId", "name email"),
     )
+    const itinerary = found.status === "found" ? found.itinerary : null
 
     if (!itinerary || !canViewItineraryInBrowse(itinerary, req.user, getTenantContext()?.tenantId)) {
       return res.status(404).json({
@@ -215,11 +251,7 @@ export const getItinerary = async (req, res, next) => {
       })
     }
 
-    if (!itinerary.coverImage?.url) {
-      await attachCoverImageToItinerary(itinerary)
-    }
-
-    const data = mergeBudgetIntoResponse(itinerary)
+    const data = presentItinerary(itinerary)
     data.placeImages = buildItineraryPlaceImages(itinerary)
 
     const frontendBase = (process.env.FRONTEND_URL || "http://localhost:3000").replace(/\/+$/, "")
@@ -316,7 +348,7 @@ export const createItinerary = async (req, res, next) => {
 
     res.status(201).json({
       success: true,
-      data: mergeBudgetIntoResponse(withCover),
+      data: presentItinerary(withCover),
     })
 
     if (ownerId) {
@@ -373,6 +405,7 @@ export const updateItinerary = async (req, res, next) => {
       "highlights",
       "tags",
       "numberOfNights",
+      "destination",
     ]
     const payload = {}
     for (const key of allowed) {
@@ -383,10 +416,21 @@ export const updateItinerary = async (req, res, next) => {
       payload.totalDays = Number(payload.numberOfNights) + 1
     }
 
-    await Itinerary.findByIdAndUpdate(req.params.id, payload, {
-      new: true,
-      runValidators: true,
-    })
+    const nextDestination = payload.destination != null ? String(payload.destination).trim() : ""
+    if (payload.destination != null) payload.destination = nextDestination
+    const destinationChanged = nextDestination && nextDestination !== String(existing.destination || "").trim()
+    const coverSource = String(existing.coverImage?.source || "").toLowerCase()
+    const travelerChoseCover = ["upload", "user", "manual", "selected"].includes(coverSource)
+    const dropStaleCover = destinationChanged && !travelerChoseCover
+
+    await Itinerary.findByIdAndUpdate(
+      req.params.id,
+      dropStaleCover ? { $set: payload, $unset: { coverImage: "" } } : payload,
+      {
+        new: true,
+        runValidators: true,
+      },
+    )
 
     await persistItineraryBudgetTotals(req.params.id)
 
@@ -402,7 +446,7 @@ export const updateItinerary = async (req, res, next) => {
       .populate("ownerId", "name email")
       .populate("collaborators.userId", "name email")
 
-    const data = mergeBudgetIntoResponse(itinerary)
+    const data = presentItinerary(itinerary)
     const frontendBase = (process.env.FRONTEND_URL || "http://localhost:3000").replace(/\/+$/, "")
     data.collaboration = buildCollaborationMeta(itinerary, req.user, frontendBase)
 
@@ -501,8 +545,9 @@ export const saveItinerary = async (req, res) => {
       return res.status(400).json({ success: false, message: "Invalid itinerary id" })
     }
 
-    const itinerary = await Itinerary.findById(itineraryIdParam)
-    if (!itinerary) {
+    const found = await findItineraryDocument(itineraryIdParam)
+    const itinerary = found.status === "found" ? found.itinerary : null
+    if (!itinerary || !canViewItineraryInBrowse(itinerary, req.user, getTenantContext()?.tenantId)) {
       return res.status(404).json({ success: false, message: "Itinerary not found" })
     }
 
@@ -609,17 +654,19 @@ export const getSavedItineraries = async (req, res) => {
     }
 
     // List cards only need summary fields + cached budget (same as getItineraries)
-    const docs = await Itinerary.find({ _id: { $in: ids } })
-      .select(
-        "title destination numberOfNights totalDays description budget totalBudget costPerDay tags highlights isRecommended coverImage imageUrl startDate ownerId createdAt updatedAt",
-      )
-      .lean()
+    const docs = await withBrowseItineraryScope(req.user, () =>
+      Itinerary.find({ _id: { $in: ids } })
+        .select(
+          "title destination numberOfNights totalDays description budget totalBudget costPerDay tags highlights isRecommended coverImage imageUrl startDate ownerId createdBy createdAt updatedAt",
+        )
+        .lean(),
+    )
 
     const byId = new Map(docs.map((d) => [String(d._id), d]))
     const data = ids
       .map((id) => byId.get(String(id)))
       .filter((doc) => doc != null && doc._id)
-      .map((doc) => mergeBudgetIntoResponse(doc))
+      .map((doc) => presentItinerary(doc))
 
     res.status(200).json({
       success: true,
@@ -644,7 +691,7 @@ export const refreshItineraryCoverImage = async (req, res, next) => {
       populate: { path: "activities", model: "Activity" },
     })
 
-    const data = mergeBudgetIntoResponse(itinerary)
+    const data = presentItinerary(itinerary)
     data.placeImages = buildItineraryPlaceImages(itinerary)
 
     res.status(200).json({
@@ -720,7 +767,7 @@ export const optimizeItinerary = async (req, res, next) => {
           ? `Optimized ${stats.daysOptimized} day(s); saved ~${stats.savedKm} km between stops.`
           : "Trip is already in an efficient order for the current coordinates.",
       stats,
-      data: mergeBudgetIntoResponse(updated),
+      data: presentItinerary(updated),
     })
   } catch (error) {
     next(error)
@@ -801,12 +848,74 @@ export const adjustActivitySchedule = async (req, res, next) => {
       skipped,
       shifted,
       updates,
-      data: mergeBudgetIntoResponse(updated),
+      data: presentItinerary(updated),
     })
   } catch (error) {
     if (error?.statusCode) {
       return res.status(error.statusCode).json({ success: false, message: error.message })
     }
+    next(error)
+  }
+}
+
+export const setActivityVisit = async (req, res, next) => {
+  try {
+    const { id, activityId } = req.params
+    const status = String(req.body?.status || "")
+    if (!VISIT_STATUSES.has(status)) {
+      return res.status(400).json({ success: false, message: "Visit status must be planned, visited, or skipped" })
+    }
+
+    const itinerary = await Itinerary.findById(id).populate({
+      path: "days",
+      populate: { path: "activities", model: "Activity" },
+    })
+    if (!itinerary) return res.status(404).json({ success: false, message: "Itinerary not found" })
+    if (!canEditItinerary(itinerary, req.user)) {
+      return res.status(403).json({ success: false, message: "You do not have permission to edit this itinerary" })
+    }
+
+    let activity = null
+    for (const day of itinerary.days || []) {
+      const hit = (day.activities || []).find((item) => String(item._id) === String(activityId))
+      if (hit) {
+        activity = hit
+        break
+      }
+    }
+    if (!activity) {
+      return res.status(404).json({ success: false, message: "Activity not found in this itinerary" })
+    }
+
+    activity.visitStatus = status
+    activity.visitedAt = status === "visited" ? activity.visitedAt || new Date() : null
+    await activity.save()
+
+    publishAsync(
+      DOMAIN_EVENTS.TRIP_UPDATED,
+      {
+        userId: String(req.user._id),
+        tripId: String(itinerary._id),
+        id: String(itinerary._id),
+        activityId: String(activity._id),
+        change: "visit_updated",
+        skipEventNotification: true,
+      },
+      { source: "setActivityVisit", userId: String(req.user._id), dedupeKey: `visit:${activity._id}:${status}` },
+    )
+    tripLog.info("trip_place_marked_visited", {
+      tripId: String(itinerary._id),
+      activityId: String(activity._id),
+      status,
+      result: "ok",
+    })
+
+    const updated = await Itinerary.findById(itinerary._id).populate({
+      path: "days",
+      populate: { path: "activities", model: "Activity" },
+    })
+    res.status(200).json({ success: true, data: presentItinerary(updated) })
+  } catch (error) {
     next(error)
   }
 }
@@ -836,7 +945,7 @@ export const exportItineraryPdf = async (req, res, next) => {
       path: "days",
       populate: { path: "activities", model: "Activity" },
     })
-    const data = mergeBudgetIntoResponse(populated)
+    const data = presentItinerary(populated)
 
     const frontendBase = (process.env.FRONTEND_URL || "http://localhost:3000").replace(/\/+$/, "")
     const publicUrl = `${frontendBase}/itineraries/${itinerary._id}`

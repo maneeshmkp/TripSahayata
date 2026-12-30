@@ -23,6 +23,9 @@ const notificationSettingsSchema = new mongoose.Schema(
     flightReminders: { type: Boolean, default: true },
     hotelReminders: { type: Boolean, default: true },
     aiReminders: { type: Boolean, default: true },
+    tripEmails: { type: Boolean, default: true },
+    storyEmails: { type: Boolean, default: true },
+    marketingEmails: { type: Boolean, default: false },
   },
   { timestamps: true },
 )

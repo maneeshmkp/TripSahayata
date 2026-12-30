@@ -1,78 +1,69 @@
 "use client"
 
 import { useState, useEffect } from "react"
+import PreferenceControl from "./nav/PreferenceControl"
+import PreferencesDialog from "./nav/PreferencesDialog"
 import { Link, useLocation } from "react-router-dom"
-import { MapPin, LogIn, UserPlus } from "lucide-react"
+import { LogIn, UserPlus, Crown, Menu, X } from "lucide-react"
 import { useAuth } from "../context/AuthContext"
+import { useI18n } from "../context/I18nContext"
 import NotificationBell from "./notifications/NotificationBell"
 import NavbarSearch from "./nav/NavbarSearch"
 import UserMenu from "./nav/UserMenu"
 import ProfileMenuPanel from "./nav/ProfileMenuPanel"
 import MobileBottomNav from "./nav/MobileBottomNav"
 import FloatingCreateButton from "./nav/FloatingCreateButton"
-import PresenceIndicator from "./nav/PresenceIndicator"
-import MoreMenu from "./nav/MoreMenu"
 import PlanWithAiLink, { PLAN_WITH_AI_HREF } from "./nav/PlanWithAiLink"
 import ThemeToggle from "./landing/ThemeToggle"
-import { PRIMARY_NAV, SECONDARY_NAV, isNavActive, userInitials } from "./nav/navConfig"
+import { CENTER_NAV, SECONDARY_NAV, isNavActive } from "./nav/navConfig"
+import { LANDING_GUEST_NAV } from "../utils/landingNav"
 
 const HIDE_SEARCH_PATHS = new Set(["/", "/itineraries", "/chat"])
 
-function NavItem({ item, active, compact = false, onNavigate, onHero = false }) {
+function NavItem({ item, active, compact = false, onNavigate }) {
+  const { t } = useI18n()
   const Icon = item.icon
-  const inactive = onHero
-    ? "text-foreground hover:text-foreground hover:bg-foreground/5"
-    : "text-muted-foreground hover:text-foreground hover:bg-muted/60"
+  const label = item.labelKey ? t(item.labelKey) : item.name
+  const inactive = "text-[color:var(--tp-navy)] hover:bg-muted dark:text-foreground"
+  const activeCls =
+    "text-[color:var(--tp-navy)] font-semibold dark:text-foreground relative after:absolute after:left-3 after:right-3 after:bottom-1 after:h-0.5 after:rounded-full after:bg-primary"
   return (
     <Link
       to={item.href}
       onClick={onNavigate}
       aria-current={active ? "page" : undefined}
-      className={`inline-flex items-center gap-1.5 rounded-lg text-sm font-medium whitespace-nowrap transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${
-        compact ? "px-2.5 py-2" : "px-3 py-2"
-      } ${active ? "bg-primary/10 text-primary" : inactive}`}
+      className={`inline-flex min-h-11 items-center gap-1.5 rounded-lg text-[0.9375rem] font-semibold whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ${
+        compact ? "px-2.5" : "px-3"
+      } ${active ? activeCls : inactive}`}
     >
-      <Icon className="h-4 w-4 shrink-0" />
-      <span>{item.name}</span>
+      {Icon ? <Icon className="h-4 w-4 shrink-0" /> : null}
+      <span>{label}</span>
     </Link>
   )
 }
 
 const Navbar = () => {
   const location = useLocation()
-  const { isAuthenticated, user } = useAuth()
+  const { isAuthenticated } = useAuth()
+  const { t } = useI18n()
   const [profileOpen, setProfileOpen] = useState(false)
-  const [moreOpen, setMoreOpen] = useState(false)
+  const [guestMenuOpen, setGuestMenuOpen] = useState(false)
+  const [authMenuOpen, setAuthMenuOpen] = useState(false)
+  const [prefsOpen, setPrefsOpen] = useState(false)
   const pathname = location.pathname
 
   const hideSearch = HIDE_SEARCH_PATHS.has(pathname)
   const isChat = pathname === "/chat"
   const isHome = pathname === "/"
   const isWorkspaceItinerary = /^\/itineraries\/[^/]+$/.test(pathname)
-  const [scrolled, setScrolled] = useState(false)
 
-  useEffect(() => {
-    if (!isHome) {
-      setScrolled(false)
-      return
-    }
-    const onScroll = () => setScrolled(window.scrollY > 12)
-    onScroll()
-    window.addEventListener("scroll", onScroll, { passive: true })
-    return () => window.removeEventListener("scroll", onScroll)
-  }, [isHome])
-
-  const navTransparent = isHome && !scrolled
-
-  // "Plan with AI" sits right after the logo; the rest keep their tight spacing.
-  const restNav = PRIMARY_NAV.filter((item) => item.href !== PLAN_WITH_AI_HREF)
-  // Tablet: Plan with AI + first two links, remaining go into the More menu.
-  const tabletRest = restNav.slice(0, 2)
-  const tabletMore = [...restNav.slice(2), ...SECONDARY_NAV]
+  const restNav = CENTER_NAV
 
   const closeMenus = () => {
     setProfileOpen(false)
-    setMoreOpen(false)
+    setGuestMenuOpen(false)
+    setAuthMenuOpen(false)
+    setPrefsOpen(false)
   }
 
   useEffect(() => {
@@ -81,174 +72,300 @@ const Navbar = () => {
 
   if (isChat) return null
 
+  const authLink = "text-[color:var(--tp-navy)] hover:bg-muted dark:text-foreground"
+  const authCta = "bg-primary text-primary-foreground hover:bg-[color:var(--tp-blue-hover)] dark:hover:bg-primary/90"
+
+  const premiumClass =
+    "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full border border-[#ead9c4] bg-[#fbf6ee] px-3.5 text-sm font-semibold text-[#9a6230] hover:bg-[#f6efe4] focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 dark:border-accent/40 dark:bg-accent/15 dark:text-accent"
+  const menuButtonClass =
+    "inline-flex h-11 w-11 items-center justify-center rounded-lg text-foreground hover:bg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+
   return (
     <>
-      <header
-        className={`sticky top-0 z-50 transition-all duration-300 ${
-          navTransparent
-            ? "border-b border-transparent bg-transparent shadow-none"
-            : "border-b border-border/60 bg-background/90 backdrop-blur supports-[backdrop-filter]:bg-background/75 shadow-sm"
-        }`}
-      >
-        <div className="max-w-7xl mx-auto px-4 sm:px-6">
-          <div className="flex h-14 md:h-16 items-center gap-3 md:gap-4">
-            {/* Brand */}
-            <Link
-              to="/"
-              className="flex items-center gap-2 shrink-0 group focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-lg"
-              onClick={closeMenus}
-            >
-              <MapPin className="h-6 w-6 text-primary transition-transform group-hover:scale-105" />
-              <span className="font-heading font-bold text-lg text-foreground tracking-tight hidden sm:inline">
-                TravelPlan
-              </span>
-            </Link>
+      <header className={`sticky top-0 z-50 border-b border-border bg-card shadow-sm${isAuthenticated ? "" : " nav-guest"}`}>
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <div className="nav-frame">
+            <div className="nav-brand">
+              <Link
+                to="/"
+                aria-label="Tripसहायता home"
+                className="flex min-h-11 shrink-0 items-center rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:rounded-xl dark:bg-white dark:px-2 dark:py-1"
+                onClick={closeMenus}
+              >
+                <picture>
+                  <source media="(min-width: 1024px)" srcSet="/branding/tripsahayata-lockup.png" />
+                  <img
+                    src="/branding/tripsahayata-mark.png"
+                    alt="Tripसहायता"
+                    className="h-10 w-auto lg:h-12"
+                  />
+                </picture>
+              </Link>
+            </div>
 
-            {/* Spacer pushes the nav group toward the right on pages without search (home) */}
-            {hideSearch ? <div className="hidden md:block flex-1" /> : null}
-
-            {/* Desktop navigation — Plan with AI, then a wide gap before the links */}
-            {isAuthenticated ? (
-              <nav className={`hidden lg:flex items-center gap-x-14 ${hideSearch ? "" : "ml-6 xl:ml-10"}`} aria-label="Primary">
-                <PlanWithAiLink
-                  isActive={isNavActive(pathname, PLAN_WITH_AI_HREF)}
-                  onNavigate={closeMenus}
-                />
-                <div className="flex items-center gap-1">
+            <div className="nav-center">
+              {isAuthenticated ? (
+                <nav className="hidden items-center gap-4 lg:flex" aria-label="Primary">
+                  <PlanWithAiLink
+                    isActive={isNavActive(pathname, PLAN_WITH_AI_HREF)}
+                    onNavigate={closeMenus}
+                  />
                   {restNav.map((item) => (
                     <NavItem
                       key={item.href}
                       item={item}
                       active={isNavActive(pathname, item.href)}
                       onNavigate={closeMenus}
-                      onHero={navTransparent}
                     />
                   ))}
-                </div>
-              </nav>
-            ) : (
-              <nav className="hidden md:flex items-center gap-0.5 ml-4" aria-label="Primary">
-                {SECONDARY_NAV.map((item) => (
-                  <NavItem
-                    key={item.href}
-                    item={item}
-                    active={isNavActive(pathname, item.href)}
-                    onHero={navTransparent}
-                  />
-                ))}
-              </nav>
-            )}
-
-            {/* Tablet navigation — Plan with AI, gap, then links + More */}
-            {isAuthenticated ? (
-              <nav className={`hidden md:flex lg:hidden items-center gap-x-8 ${hideSearch ? "" : "ml-4"}`} aria-label="Primary">
-                <PlanWithAiLink
-                  isActive={isNavActive(pathname, PLAN_WITH_AI_HREF)}
-                  onNavigate={closeMenus}
-                  className="!px-3 !py-1.5 !text-xs"
-                />
-                <div className="flex items-center gap-1">
-                  {tabletRest.map((item) => (
+                </nav>
+              ) : (
+                <nav className="hidden items-center gap-4 lg:flex" aria-label="Primary">
+                  <PlanWithAiLink isActive={isNavActive(pathname, PLAN_WITH_AI_HREF)} onNavigate={closeMenus} />
+                  {LANDING_GUEST_NAV.map((item) => (
                     <NavItem
                       key={item.href}
                       item={item}
                       active={isNavActive(pathname, item.href)}
-                      compact
                       onNavigate={closeMenus}
-                      onHero={navTransparent}
                     />
                   ))}
-                  <MoreMenu
-                    items={tabletMore}
-                    pathname={pathname}
-                    open={moreOpen}
-                    onToggle={() => {
-                      setMoreOpen((v) => !v)
-                      setProfileOpen(false)
-                    }}
-                    onClose={() => setMoreOpen(false)}
-                  />
-                </div>
-              </nav>
-            ) : null}
+                </nav>
+              )}
+            </div>
 
-            {/* Unified search */}
-            {!hideSearch ? (
-              <div className="hidden md:flex flex-1 justify-center min-w-0 px-2">
-                <NavbarSearch className="w-full max-w-xl" />
-              </div>
-            ) : null}
-
-            {/* Right actions */}
-            <div className={`flex items-center gap-1.5 shrink-0 ${hideSearch ? "ml-auto md:ml-6" : "ml-auto"}`}>
-              {!hideSearch ? (
-                <div className="md:hidden">
-                  <NavbarSearch compact />
-                </div>
-              ) : null}
-
-              <ThemeToggle />
-              {isAuthenticated ? <NotificationBell /> : null}
-
+            <div className="nav-tools">
               {isAuthenticated ? (
                 <>
-                  <button
-                    type="button"
+                  {!hideSearch ? (
+                    <>
+                      <div className="nav-search-wide min-w-0 w-full max-w-md">
+                        <NavbarSearch className="!max-w-none" />
+                      </div>
+                      <div className="nav-search-icon">
+                        <NavbarSearch compact />
+                      </div>
+                    </>
+                  ) : null}
+                  <PreferenceControl
+                    open={prefsOpen}
                     onClick={() => {
-                      setProfileOpen((v) => !v)
-                      setMoreOpen(false)
+                      setProfileOpen(false)
+                      setPrefsOpen(true)
                     }}
-                    className="relative md:hidden flex h-9 w-9 items-center justify-center rounded-full bg-primary/10 text-primary text-xs font-bold hover:bg-primary/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-all"
-                    aria-haspopup="dialog"
-                    aria-expanded={profileOpen}
-                    aria-label="Open profile menu"
-                  >
-                    {userInitials(user)}
-                    <PresenceIndicator />
-                  </button>
-                  <UserMenu
-                    open={profileOpen}
-                    onToggle={() => {
-                      setProfileOpen((v) => !v)
-                      setMoreOpen(false)
-                    }}
-                    onClose={() => setProfileOpen(false)}
                   />
+                  <span className="hidden lg:block h-6 w-px bg-border" aria-hidden />
+                  <div className="hidden shrink-0 lg:flex items-center gap-3">
+                    <NotificationBell />
+                    <UserMenu
+                      open={profileOpen}
+                      onToggle={() => {
+                        setProfileOpen((v) => !v)
+                      }}
+                      onClose={() => setProfileOpen(false)}
+                    />
+                  </div>
+                  <div className="flex lg:hidden items-center gap-2">
+                    <NotificationBell />
+                    <PlanWithAiLink
+                      compact
+                      isActive={isNavActive(pathname, PLAN_WITH_AI_HREF)}
+                      onNavigate={closeMenus}
+                    />
+                    <button
+                      type="button"
+                      className={menuButtonClass}
+                      aria-label={authMenuOpen ? "Close menu" : "Open menu"}
+                      aria-expanded={authMenuOpen}
+                      onClick={() => {
+                        setAuthMenuOpen((v) => !v)
+                        setProfileOpen(false)
+                      }}
+                    >
+                      {authMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+                    </button>
+                  </div>
                 </>
               ) : (
-                <div className="hidden md:flex items-center gap-1.5">
-                  <Link
-                    to="/login"
-                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-muted transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                <>
+                  {!hideSearch ? (
+                    <div className="hidden min-w-0 w-full max-w-52 lg:block">
+                      <NavbarSearch className="!max-w-none" />
+                    </div>
+                  ) : null}
+                  {pathname !== "/premium" ? (
+                    <Link
+                      to="/premium"
+                      onClick={closeMenus}
+                      className={`${premiumClass} hidden shrink-0 lg:inline-flex`}
+
+                      aria-label={t("navigation.upgradePremium")}
+                    >
+                      <Crown className="h-4 w-4" aria-hidden />
+                      <span className="nav-premium-label">{t("navigation.premium")}</span>
+                    </Link>
+                  ) : null}
+                  <PreferenceControl
+                    open={prefsOpen}
+                    onClick={() => {
+                      setGuestMenuOpen(false)
+                      setPrefsOpen(true)
+                    }}
+                  />
+                  <ThemeToggle />
+                  <div className="hidden lg:flex items-center gap-3">
+                    <Link
+                      to="/login"
+                      className={`inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary ${authLink}`}
+                    >
+                      <LogIn className="h-4 w-4" />
+                      {t("navigation.signIn")}
+                    </Link>
+                    <Link
+                      to="/signup"
+                      className={`inline-flex min-h-11 items-center gap-1.5 rounded-lg px-4 text-sm font-medium shadow-sm transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${authCta}`}
+                    >
+                      <UserPlus className="h-4 w-4" />
+                      {t("navigation.getStarted")}
+                    </Link>
+                  </div>
+                  <button
+                    type="button"
+                    className={`nav-guest-compact lg:hidden ${menuButtonClass}`}
+                    aria-label={guestMenuOpen ? "Close menu" : "Open menu"}
+                    aria-expanded={guestMenuOpen}
+                    onClick={() => setGuestMenuOpen((v) => !v)}
                   >
-                    <LogIn className="h-4 w-4" />
-                    Login
-                  </Link>
-                  <Link
-                    to="/signup"
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-medium bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
-                  >
-                    <UserPlus className="h-4 w-4" />
-                    Sign up
-                  </Link>
-                </div>
+                    {guestMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+                  </button>
+                </>
               )}
             </div>
           </div>
         </div>
+
+        {authMenuOpen && isAuthenticated ? (
+          <div className="lg:hidden border-t border-border bg-card">
+            <nav className="mx-auto flex max-w-7xl flex-col gap-1 px-4 py-3" aria-label="Mobile">
+              {!hideSearch ? <NavbarSearch className="mb-2 !max-w-none" /> : null}
+              <PlanWithAiLink isActive={isNavActive(pathname, PLAN_WITH_AI_HREF)} onNavigate={closeMenus} className="self-start" />
+              {restNav.map((item) => (
+                <NavItem
+                  key={item.href}
+                  item={item}
+                  active={isNavActive(pathname, item.href)}
+                  onNavigate={closeMenus}
+                />
+              ))}
+              {SECONDARY_NAV.map((item) => (
+                <NavItem
+                  key={item.href}
+                  item={item}
+                  active={isNavActive(pathname, item.href)}
+                  onNavigate={closeMenus}
+                />
+              ))}
+              <div className="mt-2 border-t border-border pt-2">
+                <PreferenceControl
+                  menu
+                  open={prefsOpen}
+                  onClick={() => {
+                    setAuthMenuOpen(false)
+                    setPrefsOpen(true)
+                  }}
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMenuOpen(false)
+                  setProfileOpen(true)
+                }}
+                className="inline-flex min-h-11 items-center gap-2 rounded-lg px-3 text-sm font-medium text-foreground hover:bg-muted"
+              >
+                {t("navigation.profile")}
+              </button>
+            </nav>
+          </div>
+        ) : null}
+
+        {guestMenuOpen && !isAuthenticated ? (
+          <div className="nav-guest-drawer lg:hidden border-t border-border bg-card">
+            <nav className="mx-auto flex max-w-7xl flex-col gap-1 px-4 py-3" aria-label="Mobile">
+              {!hideSearch ? <NavbarSearch className="mb-2 !max-w-none" /> : null}
+              <PlanWithAiLink isActive={isNavActive(pathname, PLAN_WITH_AI_HREF)} onNavigate={closeMenus} className="mt-1 self-start" />
+              {LANDING_GUEST_NAV.map((item) => (
+                <Link
+                  key={item.href}
+                  to={item.href}
+                  onClick={closeMenus}
+                  className="inline-flex min-h-11 items-center rounded-lg px-3 text-[0.9375rem] font-medium text-foreground hover:bg-muted"
+                >
+                  {item.labelKey ? t(item.labelKey) : item.name}
+                </Link>
+              ))}
+              {!isHome
+                ? SECONDARY_NAV.map((item) => (
+                    <Link
+                      key={item.href}
+                      to={item.href}
+                      onClick={closeMenus}
+                      className="inline-flex min-h-11 items-center rounded-lg px-3 text-[0.9375rem] font-medium text-foreground hover:bg-muted"
+                    >
+                      {item.labelKey ? t(item.labelKey) : item.name}
+                    </Link>
+                  ))
+                : null}
+              {pathname !== "/premium" ? (
+                <Link to="/premium" onClick={closeMenus} className={`${premiumClass} mt-1 self-start`}>
+                  <Crown className="h-4 w-4" aria-hidden />
+                  {t("navigation.upgradePremium")}
+                </Link>
+              ) : null}
+              <div className="mt-2 border-t border-border pt-2">
+                <PreferenceControl
+                  menu
+                  open={prefsOpen}
+                  onClick={() => {
+                    setGuestMenuOpen(false)
+                    setPrefsOpen(true)
+                  }}
+                />
+              </div>
+              <div className="mt-2 grid grid-cols-2 gap-2 border-t border-border pt-3">
+                <Link
+                  to="/login"
+                  onClick={closeMenus}
+                  className="inline-flex min-h-11 items-center justify-center rounded-lg border border-border px-3 text-sm font-semibold text-foreground hover:bg-muted"
+                >
+                  {t("navigation.signIn")}
+                </Link>
+                <Link
+                  to="/signup"
+                  onClick={closeMenus}
+                  className={`inline-flex min-h-11 items-center justify-center rounded-lg px-3 text-sm font-semibold ${authCta}`}
+                >
+                  {t("navigation.getStarted")}
+                </Link>
+              </div>
+            </nav>
+          </div>
+        ) : null}
       </header>
 
       <MobileBottomNav
         isAuthenticated={isAuthenticated}
         onProfileOpen={() => setProfileOpen((v) => !v)}
+        profileOpen={profileOpen}
         hidden={isWorkspaceItinerary}
       />
 
       {isAuthenticated ? <FloatingCreateButton /> : null}
 
-      {/* Mobile profile sheet when opened from bottom nav */}
+      <PreferencesDialog open={prefsOpen} onClose={() => setPrefsOpen(false)} />
+
       {profileOpen && isAuthenticated ? (
-        <div className="md:hidden fixed inset-0 z-[60]" onClick={() => setProfileOpen(false)}>
+        <div className="lg:hidden fixed inset-0 z-[60]" onClick={() => setProfileOpen(false)}>
           <div className="absolute inset-0 bg-black/40" />
           <div
             className="absolute bottom-16 inset-x-0 rounded-t-2xl border-t border-border bg-card p-4 pb-6 max-h-[70vh] overflow-y-auto"

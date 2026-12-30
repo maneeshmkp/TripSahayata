@@ -136,15 +136,15 @@ export async function retryFailedJob(queueName, jobId) {
 }
 
 /** Re-queue a DLQ payload back onto its original queue. */
-export async function requeueFromDeadLetter(dlqJobId) {
-  const q = getQueue(QUEUE_NAMES.DEAD_LETTER)
+export async function requeueFromDeadLetter(dlqJobId, deps = {}) {
+  const q = typeof deps.getQueue === "function" ? deps.getQueue(QUEUE_NAMES.DEAD_LETTER) : getQueue(QUEUE_NAMES.DEAD_LETTER)
   if (!q) throw Object.assign(new Error("DLQ unavailable"), { statusCode: 503 })
   const job = await q.getJob(dlqJobId)
   if (!job) throw Object.assign(new Error("DLQ job not found"), { statusCode: 404 })
   const { originalQueue, data } = job.data || {}
   if (!originalQueue) throw Object.assign(new Error("Missing originalQueue"), { statusCode: 400 })
-  const { enqueue } = await import("./factory.js")
-  const fresh = await enqueue(originalQueue, data || {}, {})
+  const send = deps.enqueue || (await import("./factory.js")).enqueue
+  const fresh = await send(originalQueue, data || {}, {})
   await job.remove()
   return { requeued: true, queue: originalQueue, jobId: fresh?.id }
 }

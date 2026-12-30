@@ -35,6 +35,12 @@ export function matchHotelForItineraryName(itineraryName, hotels = []) {
  * @param {object[]} allHotels
  * @param {number} limit
  */
+/** Star text for an availability card. Missing ratings stay blank. */
+export function availabilityHotelRatingLabel(hotel) {
+  if (hotel?.rating == null || hotel.rating === "") return ""
+  return ` · ★ ${hotel.rating}`
+}
+
 export function orderHotelsForDisplay(itineraryHotelNames, allHotels, limit = 5) {
   const picked = []
   const seen = new Set()

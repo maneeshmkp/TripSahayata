@@ -3,8 +3,17 @@ import { getAuthToken } from "../utils/authStorage"
 
 const aiTimeout = { timeout: 120000 }
 
+export function shouldRetryCopilotStream(err) {
+  if (!err || err.message === "Cancelled") return false
+  if (err.status === 402 || err.status === 429 || err.code === "PLAN_LIMIT_EXCEEDED" || err.code === "PROVIDER_BILLING" || err.code === "AI_PROVIDER_ERROR") return false
+  return true
+}
+
 export const copilotAPI = {
   send: (payload) => api.post("/chat", payload, aiTimeout),
+  agent: (payload) => api.post("/chat/agent", payload, aiTimeout),
+  applyAgent: (payload) => api.post("/chat/agent/apply", payload, aiTimeout),
+  cancelAgent: () => api.post("/chat/agent/cancel", {}),
   listSessions: () => api.get("/chat/sessions"),
   createSession: (payload) => api.post("/chat/sessions", payload),
   getSession: (id) => api.get(`/chat/sessions/${id}`),
@@ -32,7 +41,10 @@ export async function copilotStream(payload, { signal, onToken, onStatus } = {})
 
   if (!res.ok) {
     const err = await res.json().catch(() => ({}))
-    throw new Error(err.message || `Stream failed (${res.status})`)
+    const error = new Error(err.message || `Stream failed (${res.status})`)
+    error.status = res.status
+    error.code = err.code || null
+    throw error
   }
 
   const reader = res.body.getReader()
@@ -68,7 +80,10 @@ export async function copilotStream(payload, { signal, onToken, onStatus } = {})
         } else if (event === "done") {
           Object.assign(meta, parsed)
         } else if (event === "error") {
-          throw new Error(parsed.message || "Stream error")
+          const error = new Error(parsed.message || "Stream error")
+          error.status = parsed.status || null
+          error.code = parsed.code || null
+          throw error
         } else if (event === "cancelled") {
           throw new Error("Cancelled")
         }

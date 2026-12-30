@@ -1,9 +1,11 @@
 "use client"
 
-import { MessageCircle, Sparkles, Loader2, Backpack, ShieldAlert, HelpCircle } from "lucide-react"
+import { MessageCircle, Sparkles, Loader2, Backpack, ShieldAlert, HelpCircle, Copy } from "lucide-react"
+import { tpButtonClass } from "../../ui/buttonStyles"
 import PackingTripPanel from "../../packing/PackingTripPanel"
 import RiskTripPanel from "../../risk/RiskTripPanel"
 import CollapsibleSection from "../CollapsibleSection"
+import { useI18n } from "../../../context/I18nContext"
 
 const SUGGESTED = [
   "Is my trip safe?",
@@ -15,60 +17,56 @@ const SUGGESTED = [
 
 export default function AiTab({ ctx }) {
   const { itinerary, openAskAi, handleAiTripSummary, aiSummaryLoading, refreshItinerary } = ctx
+  const { t } = useI18n()
 
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="font-heading font-semibold text-xl">AI Workspace</h2>
-        <p className="text-sm text-muted-foreground">Every AI module in one place — copilot, packing, risk detection and summaries.</p>
+        <h2 className="tp-h2">{t("workspace.aiTitle")}</h2>
+        <p className="mt-1 text-[0.9375rem] text-muted-foreground">{t("workspace.aiLead")}</p>
       </div>
 
       {/* Copilot launcher */}
-      <div className="rounded-2xl border border-primary/20 bg-gradient-to-br from-primary/5 to-secondary/5 p-5 sm:p-6">
+      <section className="tp-ai-surface p-5 sm:p-6" aria-labelledby="ai-copilot-title">
         <div className="flex items-start gap-3">
-          <div className="rounded-xl bg-primary/10 p-2.5">
-            <Sparkles className="h-5 w-5 text-primary" />
-          </div>
-          <div className="flex-1 min-w-0">
-            <h3 className="font-heading font-semibold">Trip Copilot</h3>
-            <p className="text-sm text-muted-foreground">Ask anything about this trip — replanning, risks, budget, bookings.</p>
+          <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+            <Sparkles className="h-5 w-5" aria-hidden />
+          </span>
+          <div className="min-w-0 flex-1">
+            <h3 id="ai-copilot-title" className="tp-h3">
+              Trip Copilot
+            </h3>
+            <p className="mt-0.5 text-[0.9375rem] text-muted-foreground">
+              Ask anything about this trip: replanning, risks, budget or bookings.
+            </p>
           </div>
         </div>
 
         <div className="mt-4 flex flex-wrap gap-2">
           {SUGGESTED.map((q) => (
-            <button
-              key={q}
-              type="button"
-              onClick={() => openAskAi(q)}
-              className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1.5 text-xs font-medium hover:border-primary/40 hover:text-primary transition-colors"
-            >
-              <HelpCircle className="h-3.5 w-3.5" />
+            <button key={q} type="button" onClick={() => openAskAi(q)} className="tp-ai-chip">
+              <HelpCircle className="h-4 w-4 text-primary" aria-hidden />
               {q}
             </button>
           ))}
         </div>
 
-        <div className="mt-4 flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => openAskAi("")}
-            className="inline-flex items-center gap-2 rounded-lg bg-primary text-primary-foreground px-4 py-2.5 text-sm font-semibold hover:bg-primary/90"
-          >
-            <MessageCircle className="h-4 w-4" />
+        <div className="mt-5 flex flex-wrap gap-2">
+          <button type="button" onClick={() => openAskAi("")} className={tpButtonClass()}>
+            <MessageCircle className="h-4 w-4" aria-hidden />
             Open Copilot
           </button>
           <button
             type="button"
             onClick={handleAiTripSummary}
             disabled={aiSummaryLoading}
-            className="inline-flex items-center gap-2 rounded-lg border border-primary/25 bg-primary/5 text-primary px-4 py-2.5 text-sm font-semibold hover:bg-primary/10 disabled:opacity-60"
+            className={tpButtonClass({ variant: "secondary", className: "border-primary/30 text-primary" })}
           >
-            {aiSummaryLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
-            AI trip summary (copy)
+            {aiSummaryLoading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Copy className="h-4 w-4" aria-hidden />}
+            Copy AI trip summary
           </button>
         </div>
-      </div>
+      </section>
 
       <CollapsibleSection
         title="AI Packing Assistant"

@@ -2,6 +2,9 @@ import { searchGoogleMaps, isSerpApiConfigured } from "./serpApiClient.js"
 import { reverseGeocodePlace, geocodePlace, isGoogleGeocodingConfigured } from "./geocodingService.js"
 import { lookupDestinationCoordinates } from "../utils/geocodingQueryBuilder.js"
 import { haversineKm } from "../utils/itineraryOptimizer.js"
+import { fetchWithTimeout } from "./discovery/providerHttp.js"
+
+const NEARBY_TIMEOUT_MS = 8000
 
 const GOOGLE_NEARBY_URL = "https://maps.googleapis.com/maps/api/place/nearbysearch/json"
 const DEFAULT_MAX_RADIUS_KM = 12
@@ -17,6 +20,14 @@ export const NEARBY_CATEGORIES = [
   { id: "atm", label: "ATMs", icon: "🏧", query: "ATM", googleType: "atm" },
   { id: "hospital", label: "Hospitals", icon: "🏥", query: "hospitals", googleType: "hospital" },
 ]
+
+/** User-facing text for a failed live provider. Internal error text is logged, never returned. */
+export function nearbyProviderWarning(err) {
+  if (err?.code === "PROVIDER_TIMEOUT") {
+    return "Live nearby results timed out. Showing what we could find."
+  }
+  return "Live nearby results are temporarily unavailable. Showing what we could find."
+}
 
 function categoryById(type) {
   return NEARBY_CATEGORIES.find((c) => c.id === type) || NEARBY_CATEGORIES[0]
@@ -151,7 +162,7 @@ async function fetchGoogleNearby({ latitude, longitude, category, limit }) {
   url.searchParams.set("type", category.googleType)
   url.searchParams.set("key", apiKey)
 
-  const res = await fetch(url.toString())
+  const res = await fetchWithTimeout(url.toString(), { timeoutMs: NEARBY_TIMEOUT_MS })
   const data = await res.json()
 
   if (data.status === "REQUEST_DENIED") {
@@ -386,6 +397,7 @@ export async function getNearbyPlaces({
   let rawPlaces = []
   let source = "demo"
   let warning = undefined
+  let providerFailed = false
 
   if (isGoogleNearbyConfigured()) {
     try {
@@ -397,7 +409,8 @@ export async function getNearbyPlaces({
       if (rawPlaces.length > 0) source = "google-places"
     } catch (err) {
       console.warn("[nearby] Google Places error:", err.message)
-      warning = err.message
+      warning = nearbyProviderWarning(err)
+      providerFailed = true
     }
   }
 
@@ -407,7 +420,8 @@ export async function getNearbyPlaces({
       if (rawPlaces.length > 0) source = "serpapi"
     } catch (err) {
       console.warn("[nearby] SerpAPI error:", err.message)
-      warning = err.message
+      warning = nearbyProviderWarning(err)
+      providerFailed = true
     }
   }
 
@@ -460,6 +474,8 @@ export async function getNearbyPlaces({
     count: data.length,
     data,
   }
+
+  if (providerFailed) return result
 
   setCached(key, result)
   try {

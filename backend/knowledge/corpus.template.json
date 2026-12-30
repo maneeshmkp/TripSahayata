@@ -1,0 +1,41 @@
+{
+  "notice": "This is a template, not an approved corpus. Replace every REPLACE_WITH_ value with text you have permission to index. Do not invent a source URL, license, or verification decision. Leave verificationStatus as pending until a person has checked the source. This file cannot set publicationStatus.",
+  "sources": [
+    {
+      "sourceUrl": "REPLACE_WITH_HTTPS_URL",
+      "title": "REPLACE_WITH_TITLE",
+      "destination": "REPLACE_WITH_DESTINATION",
+      "language": "en",
+      "licenseNote": "REPLACE_WITH_PERMISSION_NOTE",
+      "verificationStatus": "pending",
+      "text": "REPLACE_WITH_APPROVED_GUIDE_TEXT"
+    },
+    {
+      "sourceUrl": "REPLACE_WITH_HTTPS_URL",
+      "title": "REPLACE_WITH_TITLE",
+      "destination": "REPLACE_WITH_DESTINATION",
+      "language": "en",
+      "licenseNote": "REPLACE_WITH_PERMISSION_NOTE",
+      "verificationStatus": "pending",
+      "text": "REPLACE_WITH_APPROVED_GUIDE_TEXT"
+    },
+    {
+      "sourceUrl": "REPLACE_WITH_HTTPS_URL",
+      "title": "REPLACE_WITH_TITLE",
+      "destination": "REPLACE_WITH_DESTINATION",
+      "language": "en",
+      "licenseNote": "REPLACE_WITH_PERMISSION_NOTE",
+      "verificationStatus": "pending",
+      "text": "REPLACE_WITH_APPROVED_GUIDE_TEXT"
+    },
+    {
+      "sourceUrl": "REPLACE_WITH_HTTPS_URL",
+      "title": "REPLACE_WITH_TITLE",
+      "destination": "REPLACE_WITH_DESTINATION",
+      "language": "en",
+      "licenseNote": "REPLACE_WITH_PERMISSION_NOTE",
+      "verificationStatus": "pending",
+      "text": "REPLACE_WITH_APPROVED_GUIDE_TEXT"
+    }
+  ]
+}

@@ -21,7 +21,7 @@ async function emailOnEvent(payload, ctx) {
     await jobs
       .email({
         to,
-        subject: "Booking cancelled — TravelPlan",
+        subject: "Booking cancelled — Tripसहायता",
         text: payload.message || "Your booking was cancelled.",
         meta: { eventId: ctx.eventId, eventName: ctx.eventName },
       })
@@ -32,7 +32,7 @@ async function emailOnEvent(payload, ctx) {
     await jobs
       .email({
         to,
-        subject: "Account role updated — TravelPlan",
+        subject: "Account role updated — Tripसहायता",
         text: `Your role is now ${payload.nextRole || "updated"}.`,
         meta: { eventId: ctx.eventId, eventName: ctx.eventName },
       })
@@ -43,7 +43,7 @@ async function emailOnEvent(payload, ctx) {
     await jobs
       .email({
         to,
-        subject: "Budget exceeded — TravelPlan",
+        subject: "Budget exceeded — Tripसहायता",
         text: payload.message || "Your trip budget has been exceeded.",
         meta: { eventId: ctx.eventId, eventName: ctx.eventName },
       })

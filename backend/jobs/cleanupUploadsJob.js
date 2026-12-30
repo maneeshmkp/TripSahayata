@@ -41,11 +41,21 @@ async function walkAndClean(dir, now, stats) {
   }
 }
 
-export async function processCleanupUploadsJob() {
+export async function processCleanupUploadsJob(job) {
+  if (job?.name === "memory-thumbnail") {
+    const { processMemoryThumbnailJob } = await import("../services/memories/memoryThumbnail.js")
+    return processMemoryThumbnailJob(job)
+  }
   const root = process.env.DOCUMENT_UPLOAD_DIR || DEFAULT_UPLOAD_ROOT
   const stats = { removed: 0, kept: 0, root }
   await walkAndClean(root, Date.now(), stats)
   // Also clean OS-local tmp folder markers under uploads/tmp if present
   await walkAndClean(path.join(root, "tmp"), Date.now(), stats)
+  try {
+    const { sweepExpiredMemoryUploads } = await import("../services/memories/memoryService.js")
+    stats.memoryOrphans = await sweepExpiredMemoryUploads()
+  } catch {
+    stats.memoryOrphans = { result: "failed" }
+  }
   return stats
 }

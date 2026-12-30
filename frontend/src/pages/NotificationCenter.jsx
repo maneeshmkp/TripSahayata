@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import { Link } from "react-router-dom"
+import { Link, useNavigate } from "react-router-dom"
 import { Bell, CheckCheck, Search, Settings, RefreshCw, FlaskConical } from "lucide-react"
 import { useNotifications } from "../hooks/useNotifications"
 import { NOTIFICATION_FILTER_OPTIONS } from "../constants/notificationTypes"
@@ -9,6 +9,7 @@ import { notificationAPI } from "../services/api"
 import NotificationCard from "../components/notifications/NotificationCard"
 import NotificationSkeleton from "../components/notifications/NotificationSkeleton"
 import NotificationEmpty from "../components/notifications/NotificationEmpty"
+import { notificationPath } from "../utils/notificationPath"
 
 function Section({ title, items, ...actions }) {
   if (!items?.length) return null
@@ -27,6 +28,7 @@ function Section({ title, items, ...actions }) {
 }
 
 export default function NotificationCenter() {
+  const navigate = useNavigate()
   const [filter, setFilter] = useState("all")
   const [search, setSearch] = useState("")
   const [statusView, setStatusView] = useState("active")
@@ -97,6 +99,12 @@ export default function NotificationCenter() {
     }
   }
 
+  const openNotification = (notification) => {
+    if (notification.status === "UNREAD") markRead(notification.id)
+    const to = notificationPath(notification)
+    if (to) navigate(to)
+  }
+
   const handleSeed = async () => {
     await notificationAPI.seedSamples()
     await loadNotifications({ page: 1, limit: 20 })
@@ -109,15 +117,15 @@ export default function NotificationCenter() {
     <div className="max-w-3xl mx-auto px-4 py-8 space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="font-heading text-2xl font-bold text-foreground flex items-center gap-2">
-            <Bell className="h-6 w-6 text-primary" />
+          <h1 className="tp-h1 flex items-center gap-2">
+            <Bell className="h-6 w-6 text-[color:var(--tp-ocean)]" />
             Notifications
             {socketConnected ? (
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-400">
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
                 Live
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+              <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs font-semibold text-muted-foreground">
                 Syncing
               </span>
             )}
@@ -175,8 +183,11 @@ export default function NotificationCenter() {
               ["flightReminders", "Flight reminders"],
               ["hotelReminders", "Hotel reminders"],
               ["aiReminders", "AI reminders"],
+              ["tripEmails", "Trip emails"],
+              ["storyEmails", "Story emails"],
+              ["marketingEmails", "Product news"],
             ].map(([key, label]) => (
-              <label key={key} className="flex items-center justify-between gap-2 rounded-lg bg-muted/30 px-3 py-2">
+              <label key={key} className="flex min-h-11 items-center justify-between gap-2 rounded-lg bg-[color:var(--tp-mint)] px-3 py-2 dark:bg-card">
                 <span className="text-muted-foreground">{label}</span>
                 <input
                   type="checkbox"
@@ -188,6 +199,7 @@ export default function NotificationCenter() {
               </label>
             ))}
           </div>
+          <p className="text-xs text-muted-foreground">Password reset and other account security emails stay on. Product news stays off until you opt in.</p>
         </div>
       ) : null}
 
@@ -245,9 +257,9 @@ export default function NotificationCenter() {
 
       {!loading && statusView === "active" && filter === "all" && !search ? (
         <div className="space-y-6">
-          <Section title="Unread" items={grouped.unread} onMarkRead={markRead} onDelete={remove} onArchive={archive} />
-          <Section title="Today" items={grouped.today.filter((n) => n.status !== "UNREAD")} onMarkRead={markRead} onDelete={remove} onArchive={archive} />
-          <Section title="Earlier" items={grouped.earlier} onMarkRead={markRead} onDelete={remove} onArchive={archive} />
+          <Section title="Unread" items={grouped.unread} onMarkRead={markRead} onDelete={remove} onArchive={archive} onOpen={openNotification} />
+          <Section title="Today" items={grouped.today.filter((n) => n.status !== "UNREAD")} onMarkRead={markRead} onDelete={remove} onArchive={archive} onOpen={openNotification} />
+          <Section title="Earlier" items={grouped.earlier} onMarkRead={markRead} onDelete={remove} onArchive={archive} onOpen={openNotification} />
         </div>
       ) : null}
 
@@ -260,6 +272,7 @@ export default function NotificationCenter() {
               onMarkRead={markRead}
               onDelete={remove}
               onArchive={archive}
+              onOpen={openNotification}
             />
           ))}
         </div>

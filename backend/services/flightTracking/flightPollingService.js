@@ -1,3 +1,4 @@
+import mongoose from "mongoose"
 import { refreshActiveFlights } from "./flightTrackingService.js"
 
 const POLL_MS = 10 * 60 * 1000
@@ -8,6 +9,7 @@ export function startFlightTrackingPoller() {
   if (timer) return
 
   const tick = async () => {
+    if (mongoose.connection.readyState !== 1) return
     try {
       const count = await refreshActiveFlights()
       if (count > 0) {

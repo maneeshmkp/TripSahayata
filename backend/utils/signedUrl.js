@@ -1,9 +1,13 @@
 import crypto from "crypto"
+import { resolveSigningSecret } from "./signingSecret.js"
 
 const DEFAULT_TTL_SEC = 15 * 60
 
 function getSecret() {
-  return process.env.DOCUMENT_SIGNING_SECRET || process.env.JWT_SECRET || "dev-document-signing-secret"
+  return resolveSigningSecret(
+    ["DOCUMENT_SIGNING_SECRET", "JWT_SECRET"],
+    "dev-document-signing-secret",
+  )
 }
 
 export function createSignedDownloadToken(documentId, userId, ttlSec = DEFAULT_TTL_SEC) {

@@ -12,8 +12,14 @@ import {
   searchDocumentsHandler,
   getDocument,
   postDocument,
+  previewImport,
+  confirmImport,
+  cancelImport,
   putDocument,
   removeDocument,
+  getTrash,
+  restoreTrashedDocument,
+  permanentRemoveDocument,
   favoriteDocument,
   downloadDocument,
   serveDocumentFile,
@@ -60,18 +66,7 @@ const validateUpdate = [
   body("tags").optional(),
 ]
 
-router.get("/search", protect, requireDocs, validateListQuery, handleValidation, searchDocumentsHandler)
-router.get("/timeline", protect, requireDocs, handleValidation, getTimeline)
-router.get("/stats", protect, requireDocs, handleValidation, getStats)
-router.get("/missing", protect, requireDocs, query("tripId").isMongoId(), handleValidation, getMissing)
-router.get("/ai-context", protect, requireDocs, handleValidation, getAiContext)
-router.get("/", protect, requireDocs, validateListQuery, handleValidation, getDocuments)
-router.get("/:id/thumbnail", param("id").isMongoId(), optionalProtect, handleValidation, serveThumbnail)
-router.get("/:id/file", param("id").isMongoId(), optionalProtect, handleValidation, serveDocumentFile)
-router.get("/:id/download", protect, requireDocs, param("id").isMongoId(), handleValidation, downloadDocument)
-router.get("/:id", protect, requireDocs, param("id").isMongoId(), handleValidation, getDocument)
-router.post("/favorite/:id", protect, requireDocs, param("id").isMongoId(), handleValidation, favoriteDocument)
-router.post("/", protect, requireDocs, requirePlanLimit("documents"), (req, res, next) => {
+const uploadSingle = (req, res, next) => {
   documentUpload.single("file")(req, res, (err) => {
     if (err) {
       const message = err.code === "LIMIT_FILE_SIZE" ? "File exceeds 20MB limit" : err.message || "Upload failed"
@@ -79,8 +74,42 @@ router.post("/", protect, requireDocs, requirePlanLimit("documents"), (req, res,
     }
     next()
   })
-}, postDocument)
+}
+
+router.get("/search", protect, requireDocs, validateListQuery, handleValidation, searchDocumentsHandler)
+router.get("/timeline", protect, requireDocs, handleValidation, getTimeline)
+router.get("/stats", protect, requireDocs, handleValidation, getStats)
+router.get("/missing", protect, requireDocs, query("tripId").isMongoId(), handleValidation, getMissing)
+router.get("/ai-context", protect, requireDocs, handleValidation, getAiContext)
+router.get("/trash", protect, requireDocs, validateListQuery, handleValidation, getTrash)
+router.get("/", protect, requireDocs, validateListQuery, handleValidation, getDocuments)
+router.get("/:id/thumbnail", param("id").isMongoId(), optionalProtect, handleValidation, serveThumbnail)
+router.get("/:id/file", param("id").isMongoId(), optionalProtect, handleValidation, serveDocumentFile)
+router.get("/:id/download", protect, requireDocs, param("id").isMongoId(), handleValidation, downloadDocument)
+router.get("/:id", protect, requireDocs, param("id").isMongoId(), handleValidation, getDocument)
+router.post("/favorite/:id", protect, requireDocs, param("id").isMongoId(), handleValidation, favoriteDocument)
+router.post("/:id/restore", protect, requireDocs, param("id").isMongoId(), handleValidation, restoreTrashedDocument)
+router.post("/preview", protect, requireDocs, requirePlanLimit("documents"), uploadSingle, previewImport)
+router.post(
+  "/confirm/:importId",
+  protect,
+  requireDocs,
+  requirePlanLimit("documents"),
+  param("importId").isMongoId(),
+  handleValidation,
+  confirmImport,
+)
+router.post(
+  "/cancel/:importId",
+  protect,
+  requireDocs,
+  param("importId").isMongoId(),
+  handleValidation,
+  cancelImport,
+)
+router.post("/", protect, requireDocs, requirePlanLimit("documents"), uploadSingle, postDocument)
 router.put("/:id", protect, requireDocs, param("id").isMongoId(), validateUpdate, handleValidation, putDocument)
+router.delete("/:id/permanent", protect, requireDocs, param("id").isMongoId(), handleValidation, permanentRemoveDocument)
 router.delete("/:id", protect, requireDocs, param("id").isMongoId(), handleValidation, removeDocument)
 
 export default router

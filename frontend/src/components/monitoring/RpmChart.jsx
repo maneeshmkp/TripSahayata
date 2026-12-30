@@ -18,8 +18,8 @@ export default function RpmChart({ series = [] }) {
         <AreaChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
           <defs>
             <linearGradient id="rpmFill" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="var(--primary)" stopOpacity={0.35} />
-              <stop offset="100%" stopColor="var(--primary)" stopOpacity={0.02} />
+              <stop offset="0%" stopColor="hsl(var(--primary))" stopOpacity={0.35} />
+              <stop offset="100%" stopColor="hsl(var(--primary))" stopOpacity={0.02} />
             </linearGradient>
           </defs>
           <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
@@ -28,11 +28,11 @@ export default function RpmChart({ series = [] }) {
           <Tooltip
             contentStyle={{
               borderRadius: 8,
-              border: "1px solid var(--border)",
+              border: "1px solid hsl(var(--border))",
               fontSize: 12,
             }}
           />
-          <Area type="monotone" dataKey="count" stroke="var(--primary)" fill="url(#rpmFill)" strokeWidth={2} />
+          <Area type="monotone" dataKey="count" stroke="hsl(var(--primary))" fill="url(#rpmFill)" strokeWidth={2} />
         </AreaChart>
       </ResponsiveContainer>
     </div>

@@ -20,7 +20,7 @@ const PrivacyPolicy = () => {
         <div className="mt-10 space-y-6 text-sm leading-relaxed text-muted-foreground">
           <p>
             {
-              'TravelPlan ("we", "our") respects your privacy. This policy describes how we handle information when you use our website and itinerary planning features.'
+              'Tripसहायता ("we", "our") respects your privacy. This policy describes how we handle information when you use our website and itinerary planning features.'
             }
           </p>
           <section className="space-y-2">

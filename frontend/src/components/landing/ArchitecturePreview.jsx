@@ -41,7 +41,7 @@ export default function ArchitecturePreview() {
               style={{ left: n.x, top: n.y }}
             >
               <p className="text-xs font-semibold text-foreground md:text-sm">{n.label}</p>
-              <p className="text-[10px] text-muted-foreground md:text-xs">{n.sub}</p>
+              <p className="text-xs text-muted-foreground md:text-sm">{n.sub}</p>
             </div>
           ))}
         </div>

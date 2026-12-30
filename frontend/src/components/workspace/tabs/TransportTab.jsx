@@ -4,6 +4,7 @@ import { Plane, Radar } from "lucide-react"
 import TripAvailability from "../../availability/TripAvailability"
 import FlightDashboard from "../../flights/FlightDashboard"
 import CollapsibleSection from "../CollapsibleSection"
+import { useI18n } from "../../../context/I18nContext"
 
 export default function TransportTab({ ctx }) {
   const {
@@ -19,12 +20,13 @@ export default function TransportTab({ ctx }) {
     availabilityIsReal,
     availabilitySource,
   } = ctx
+  const { t } = useI18n()
 
   return (
     <div className="space-y-6" id="transport">
       <div>
-        <h2 className="font-heading font-semibold text-xl">Transport</h2>
-        <p className="text-sm text-muted-foreground">Flights, trains, buses, live tracking and airport info in one place.</p>
+        <h2 className="tp-h2">{t("workspace.transport")}</h2>
+        <p className="mt-1 text-[0.9375rem] text-muted-foreground">{t("workspace.transportLead")}</p>
       </div>
 
       <CollapsibleSection

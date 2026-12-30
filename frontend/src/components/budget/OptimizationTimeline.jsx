@@ -1,9 +1,10 @@
 "use client"
+import { useFx } from "../../context/FxContext"
 
-import { formatMoney } from "../../utils/budgetCalculations"
 import { CATEGORY_LABELS } from "../../constants/budgetOptimization"
 
 export default function OptimizationTimeline({ categoryBreakdown = [], currency }) {
+  const { formatDisplay } = useFx()
   if (!categoryBreakdown.length) return null
 
   return (
@@ -15,7 +16,7 @@ export default function OptimizationTimeline({ categoryBreakdown = [], currency 
           <div key={row.category} className="space-y-1">
             <div className="flex justify-between text-xs">
               <span className="font-medium">{CATEGORY_LABELS[row.category] || row.category}</span>
-              <span className="text-emerald-600">-{formatMoney(row.savings, currency)}</span>
+              <span className="text-emerald-600">-{formatDisplay(row.savings, currency).label}</span>
             </div>
             <div className="h-2 rounded-full bg-muted overflow-hidden">
               <div
@@ -23,9 +24,9 @@ export default function OptimizationTimeline({ categoryBreakdown = [], currency 
                 style={{ width: `${pct}%` }}
               />
             </div>
-            <div className="flex justify-between text-[10px] text-muted-foreground">
-              <span>{formatMoney(row.current, currency)}</span>
-              <span>{formatMoney(row.optimized, currency)} optimized</span>
+            <div className="flex justify-between text-xs text-muted-foreground">
+              <span>{formatDisplay(row.current, currency).label}</span>
+              <span>{formatDisplay(row.optimized, currency).label} optimized</span>
             </div>
           </div>
         )

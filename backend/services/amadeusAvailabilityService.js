@@ -29,6 +29,14 @@ function formatTime(isoDateTime) {
   return m ? m[1] : ""
 }
 
+/** Amadeus star rating, or null when the provider omits it or sends a value outside 1–5. */
+export function amadeusHotelRating(value) {
+  if (value == null || value === "" || typeof value === "boolean") return null
+  const rating = typeof value === "number" ? value : Number(String(value).trim())
+  if (!Number.isFinite(rating) || rating < 1 || rating > 5) return null
+  return rating
+}
+
 function availabilityStatus(seatsOrRooms) {
   const n = Number(seatsOrRooms)
   if (!Number.isFinite(n) || n <= 0) {
@@ -233,35 +241,39 @@ export async function fetchRealHotels({ destination, checkIn, nights = 1, name }
   })
 
   return enrichHotelsWithBooking(
-    (offers?.data || []).slice(0, 5).map((entry) => {
-    const offer = entry.offers?.[0] || {}
-    const price = Number(offer.price?.total) || 0
-    const currency = offer.price?.currency || "USD"
-    const roomsLeft = offer.roomQuantity ?? 5
-    const avail = availabilityStatus(roomsLeft)
-
-    return {
-      id: entry.hotel?.hotelId || offer.id || `amadeus-hotel-${entry.hotel?.name}`,
-      name: entry.hotel?.name || "Hotel",
-      destination,
-      location: entry.hotel?.cityCode || cityCode,
-      checkIn: checkInDate,
-      nights: nightCount,
-      pricePerNight: nightCount > 0 ? Math.round((price / nightCount) * 100) / 100 : price,
-      totalPrice: price,
-      currency,
-      availability: avail.status,
-      availabilityLabel: avail.label,
-      roomsLeft,
-      rating: entry.hotel?.rating || 4,
-      amenities: offer.room?.description?.text
-        ? [offer.room.description.text.slice(0, 80)]
-        : [],
-      source: "amadeus",
-      bookingLink: offer.self || null,
-    }
-    }),
+    (offers?.data || []).slice(0, 5).map((entry) =>
+      mapAmadeusHotelOffer(entry, { destination, cityCode, checkInDate, nightCount }),
+    ),
   )
+}
+
+export function mapAmadeusHotelOffer(entry, { destination, cityCode, checkInDate, nightCount }) {
+  const offer = entry?.offers?.[0] || {}
+  const price = Number(offer.price?.total) || 0
+  const currency = offer.price?.currency || "USD"
+  const roomsLeft = offer.roomQuantity ?? 5
+  const avail = availabilityStatus(roomsLeft)
+
+  return {
+    id: entry?.hotel?.hotelId || offer.id || `amadeus-hotel-${entry?.hotel?.name}`,
+    name: entry?.hotel?.name || "Hotel",
+    destination,
+    location: entry?.hotel?.cityCode || cityCode,
+    checkIn: checkInDate,
+    nights: nightCount,
+    pricePerNight: nightCount > 0 ? Math.round((price / nightCount) * 100) / 100 : price,
+    totalPrice: price,
+    currency,
+    availability: avail.status,
+    availabilityLabel: avail.label,
+    roomsLeft,
+    rating: amadeusHotelRating(entry?.hotel?.rating),
+    amenities: offer.room?.description?.text
+      ? [offer.room.description.text.slice(0, 80)]
+      : [],
+    source: "amadeus",
+    bookingLink: offer.self || null,
+  }
 }
 
 /**
@@ -295,9 +307,8 @@ export async function fetchRealActivities({ destination, names, day }) {
   }
 
   return items.slice(0, 8).map((activity) => {
-    const price = Number(activity.price?.amount) || 0
-    const currency = activity.price?.currencyCode || "USD"
-    const avail = availabilityStatus(8)
+    const amount = Number(activity.price?.amount)
+    const price = Number.isFinite(amount) && amount > 0 ? amount : null
 
     return {
       id: activity.id || `amadeus-activity-${activity.name}`,
@@ -305,12 +316,13 @@ export async function fetchRealActivities({ destination, names, day }) {
       destination,
       day: day != null ? Number(day) : null,
       price,
-      currency,
-      availability: avail.status,
-      availabilityLabel: avail.label,
-      slotsLeft: 8,
+      priceIsProvider: price != null,
+      currency: price != null ? activity.price?.currencyCode || null : null,
+      availability: null,
+      availabilityLabel: null,
+      slotsLeft: null,
       nextSlot: null,
-      instantConfirmation: true,
+      instantConfirmation: false,
       description: activity.shortDescription || "",
       bookingLink: activity.bookingLink || null,
       source: "amadeus",

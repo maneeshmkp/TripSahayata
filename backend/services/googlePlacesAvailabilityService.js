@@ -3,13 +3,29 @@ import { lookupDestinationCoordinates, normalizeDestination } from "../utils/geo
 
 const PLACES_TEXT_SEARCH_URL = "https://maps.googleapis.com/maps/api/place/textsearch/json"
 
-/** Rough activity price hints from Google price_level (0–4). */
-const PRICE_LEVEL_ESTIMATE_USD = {
-  0: 0,
-  1: 20,
-  2: 45,
-  3: 90,
-  4: 160,
+export function mapGooglePlace(place, { city, day } = {}) {
+  const placeId = String(place?.place_id || "").trim()
+  if (!placeId) return null
+  const rating = Number(place?.rating)
+  const reviews = Number(place?.user_ratings_total)
+  return {
+    id: placeId,
+    name: place?.name || "Place",
+    destination: city,
+    day: day != null ? Number(day) : null,
+    price: null,
+    currency: null,
+    availability: place?.business_status === "OPERATIONAL" ? "available" : "limited",
+    availabilityLabel: place?.business_status === "OPERATIONAL" ? "Available" : "Check hours",
+    slotsLeft: null,
+    nextSlot: place?.opening_hours?.open_now ? "Open now" : null,
+    instantConfirmation: false,
+    description: place?.formatted_address || "",
+    rating: Number.isFinite(rating) && rating >= 1 && rating <= 5 ? rating : null,
+    reviewCount: Number.isFinite(reviews) && reviews >= 0 ? Math.round(reviews) : null,
+    bookingLink: `https://www.google.com/maps/place/?q=place_id:${placeId}`,
+    source: "google-places",
+  }
 }
 
 export function isGooglePlacesConfigured() {
@@ -66,7 +82,8 @@ export async function fetchGooglePlacesActivities({ destination, names, day, cur
     url.searchParams.set("radius", "50000")
   }
 
-  const res = await fetch(url.toString())
+  const { fetchWithTimeout } = await import("./discovery/providerHttp.js")
+  const res = await fetchWithTimeout(url.toString(), { timeoutMs: 12000, retries: 1 })
   const data = await res.json()
 
   if (data.status === "REQUEST_DENIED") {
@@ -86,41 +103,34 @@ export async function fetchGooglePlacesActivities({ destination, names, day, cur
   let items = data.results || []
 
   if (requested.length > 0) {
-    const filtered = items.filter((place) => {
+    items = items.filter((place) => {
       const title = String(place.name || "").toLowerCase()
-      return requested.some(
-        (r) => title.includes(r.slice(0, 12)) || r.includes(title.slice(0, 12)),
-      )
+      return requested.some((name) => title.includes(name) || name.includes(title))
     })
-    if (filtered.length > 0) items = filtered
   }
 
-  return items.slice(0, 8).map((place) => {
-    const priceLevel = Number(place.price_level)
-    const price = Number.isFinite(priceLevel)
-      ? PRICE_LEVEL_ESTIMATE_USD[priceLevel] ?? 50
-      : 40
-    const rating = Number(place.rating)
-    const slotsLeft = Number.isFinite(rating) ? Math.max(1, Math.round(rating * 2)) : 5
+  return items.slice(0, 8).map((place) => mapGooglePlace(place, { city, day })).filter(Boolean)
+}
 
-    return {
-      id: place.place_id || `google-place-${place.name}`,
-      name: place.name || "Activity",
-      destination: city,
-      day: day != null ? Number(day) : null,
-      price,
-      currency,
-      availability: place.business_status === "OPERATIONAL" ? "available" : "limited",
-      availabilityLabel: place.business_status === "OPERATIONAL" ? "Available" : "Check hours",
-      slotsLeft,
-      nextSlot: place.opening_hours?.open_now ? "Open now" : null,
-      instantConfirmation: false,
-      description: place.formatted_address || "",
-      rating: Number.isFinite(rating) ? rating : null,
-      bookingLink: place.place_id
-        ? `https://www.google.com/maps/place/?q=place_id:${place.place_id}`
-        : null,
-      source: "google-places",
-    }
-  })
+/** Text search candidates for one hotel. The caller decides whether any candidate matches. */
+export async function searchHotelPlaceCandidates(hotel) {
+  const apiKey = getGoogleApiKey()
+  if (!apiKey) throw new Error("Google Places API key is not configured")
+  const name = String(hotel?.name || "").trim()
+  const city = destinationKeyword(hotel?.destination || hotel?.location || "")
+  if (!name) return []
+  const url = new URL(PLACES_TEXT_SEARCH_URL)
+  url.searchParams.set("query", city ? `${name} ${city}` : name)
+  url.searchParams.set("key", apiKey)
+  const point = hotel?.coordinates
+  if (point && Number.isFinite(Number(point.lat)) && Number.isFinite(Number(point.lng))) {
+    url.searchParams.set("location", `${point.lat},${point.lng}`)
+    url.searchParams.set("radius", "2000")
+  }
+  const { fetchWithTimeout } = await import("./discovery/providerHttp.js")
+  const res = await fetchWithTimeout(url.toString(), { timeoutMs: 12000, retries: 0 })
+  const data = await res.json()
+  if (data.status === "ZERO_RESULTS") return []
+  if (data.status !== "OK") throw new Error(`Google Places search failed: ${data.status || res.status}`)
+  return Array.isArray(data.results) ? data.results.slice(0, 5) : []
 }

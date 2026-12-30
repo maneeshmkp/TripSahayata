@@ -137,7 +137,7 @@ export default function BlogDetail() {
         <div className="flex flex-wrap items-center gap-4 text-sm text-muted-foreground mb-8">
           <span className="inline-flex items-center gap-1.5">
             <User className="h-4 w-4 text-primary" />
-            {blog.authorName || "TravelPlan Team"}
+            {blog.authorName || "Tripसहायता Team"}
           </span>
           {publishedLabel && (
             <span className="inline-flex items-center gap-1.5">

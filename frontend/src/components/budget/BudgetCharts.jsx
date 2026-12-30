@@ -1,4 +1,5 @@
 "use client"
+import { useFx } from "../../context/FxContext"
 
 import {
   BarChart,
@@ -11,15 +12,14 @@ import {
   LineChart,
   Line,
 } from "recharts"
-import { formatMoney } from "../../utils/budgetCalculations"
-
 function ChartTooltip({ active, payload, currency }) {
+  const { formatDisplay } = useFx()
   if (!active || !payload?.length) return null
   const item = payload[0]
   return (
     <div className="rounded-lg border border-border bg-card px-3 py-2 text-xs shadow-md">
       <p className="font-medium">{item.payload?.name || item.payload?.category || item.name}</p>
-      <p className="text-muted-foreground">{formatMoney(item.value, currency)}</p>
+      <p className="text-muted-foreground">{formatDisplay(item.value, currency).label}</p>
     </div>
   )
 }

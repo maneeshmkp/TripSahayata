@@ -13,9 +13,12 @@ import DocumentSearch from "../components/documents/DocumentSearch"
 import DocumentFilters from "../components/documents/DocumentFilters"
 import ExpiryTimeline from "../components/documents/ExpiryTimeline"
 import FavoriteDocuments from "../components/documents/FavoriteDocuments"
+import DocumentTrash from "../components/documents/DocumentTrash"
+import { useI18n } from "../context/I18nContext"
 
 export default function DocumentsHub() {
   const { toasts, showSuccess, showError, removeToast } = useToast()
+  const { t } = useI18n()
   const [search, setSearch] = useState("")
   const [showUpload, setShowUpload] = useState(false)
 
@@ -23,6 +26,8 @@ export default function DocumentsHub() {
     items,
     stats,
     timeline,
+    trashItems,
+    trashLoading,
     loading,
     saving,
     error,
@@ -30,9 +35,13 @@ export default function DocumentsHub() {
     selected,
     pagination,
     load,
-    uploadDocument,
+    previewDocumentImport,
+    confirmDocumentImport,
+    cancelDocumentImport,
     updateDocument,
     deleteDocument,
+    restoreDocument,
+    permanentlyDeleteDocument,
     toggleFavorite,
     downloadDocument,
     searchDocuments,
@@ -40,52 +49,91 @@ export default function DocumentsHub() {
     setSelected,
   } = useDocumentVault({ enabled: true })
 
-  const handleUpload = async (file, meta) => {
+  const handleConfirm = async (importId, payload) => {
     try {
-      await uploadDocument(file, meta)
-      showSuccess("Document uploaded securely")
+      await confirmDocumentImport(importId, payload)
+      showSuccess("Document saved to your vault")
       setShowUpload(false)
     } catch (e) {
-      showError(e.message || "Upload failed")
+      if (e.code !== "DOCUMENT_DUPLICATE") {
+        showError(e.message || "Save failed")
+      }
       throw e
+    }
+  }
+
+  const confirmMoveToTrash = async (doc) => {
+    const ok = window.confirm(
+      "Move to Recently Deleted?\n\nThis document will be removed from your Document Vault.\n\nYou can restore it from Recently Deleted within 30 days.\nAfter 30 days, it will be permanently deleted.",
+    )
+    if (!ok) return
+    try {
+      await deleteDocument(doc.id || doc._id)
+      showSuccess("Moved to Recently Deleted")
+      setSelected(null)
+    } catch (e) {
+      showError(e.message || "Could not move to trash")
+    }
+  }
+
+  const handleRestore = async (doc) => {
+    try {
+      await restoreDocument(doc.id || doc._id)
+      showSuccess("Document restored")
+    } catch (e) {
+      showError(e.message || "Could not restore document")
+    }
+  }
+
+  const handlePermanentDelete = async (doc) => {
+    const ok = window.confirm(
+      "Delete Permanently?\n\nThis document will be permanently removed from your account.\n\nIt will be deleted from the database and cloud storage and cannot be recovered.",
+    )
+    if (!ok) return
+    try {
+      await permanentlyDeleteDocument(doc.id || doc._id)
+      showSuccess("Document permanently deleted")
+    } catch (e) {
+      showError(e.message || "Could not permanently delete")
     }
   }
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-8">
-      {toasts.map((t) => (
-        <Toast key={t.id} type={t.type} message={t.message} onClose={() => removeToast(t.id)} />
+      {toasts.map((toast) => (
+        <Toast key={toast.id} type={toast.type} message={toast.message} onClose={() => removeToast(toast.id)} />
       ))}
 
       <Link to="/itineraries" className="inline-flex items-center text-sm text-muted-foreground hover:text-foreground mb-4">
         <ArrowLeft className="h-4 w-4 mr-1" />
-        Back to trips
+        {t("documents.back")}
       </Link>
 
       <header className="flex flex-wrap items-center justify-between gap-4 mb-6">
         <div>
           <h1 className="font-heading text-2xl sm:text-3xl font-bold flex items-center gap-2">
             <FolderLock className="h-7 w-7 text-primary" />
-            Document Vault
+            {t("documents.title")}
           </h1>
-          <p className="text-muted-foreground mt-1">Securely store passports, visas, tickets, and travel insurance.</p>
+          <p className="text-muted-foreground mt-1">{t("documents.description")}</p>
         </div>
         <button
           type="button"
           onClick={() => setShowUpload((v) => !v)}
           className="px-4 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-medium"
         >
-          {showUpload ? "Hide upload" : "Upload document"}
+          {showUpload ? t("documents.hideUpload") : t("documents.upload")}
         </button>
       </header>
 
       {stats ? (
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 mb-6">
           {[
-            { label: "Total", value: stats.total },
-            { label: "Favorites", value: stats.favorites },
-            { label: "Expiring", value: stats.expiring },
-            { label: "Expired", value: stats.expired },
+            { label: t("documents.total"), value: stats.total },
+            { label: t("documents.favorites"), value: stats.favorites },
+            { label: t("documents.expiring"), value: stats.expiring },
+            { label: t("documents.expired"), value: stats.expired },
+            { label: t("documents.trash"), value: stats.trash ?? trashItems.length },
           ].map((s) => (
             <div key={s.label} className="rounded-lg border border-border bg-card p-4">
               <p className="text-2xl font-bold text-foreground">{s.value}</p>
@@ -97,7 +145,12 @@ export default function DocumentsHub() {
 
       {showUpload ? (
         <div className="mb-6">
-          <DocumentUpload onUpload={handleUpload} saving={saving} />
+          <DocumentUpload
+            onPreview={previewDocumentImport}
+            onConfirm={handleConfirm}
+            onCancelPreview={cancelDocumentImport}
+            saving={saving}
+          />
         </div>
       ) : null}
 
@@ -114,11 +167,12 @@ export default function DocumentsHub() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {items.map((doc) => (
                 <DocumentCard
-                  key={doc.id}
+                  key={doc.id || doc._id}
                   doc={doc}
-                  onOpen={(d) => openDocument(d.id)}
-                  onFavorite={(d) => toggleFavorite(d.id)}
-                  onDownload={(d) => downloadDocument(d.id)}
+                  onOpen={(d) => openDocument(d.id || d._id)}
+                  onFavorite={(d) => toggleFavorite(d.id || d._id)}
+                  onDownload={(d) => downloadDocument(d.id || d._id)}
+                  onDelete={confirmMoveToTrash}
                 />
               ))}
             </div>
@@ -165,6 +219,19 @@ export default function DocumentsHub() {
             <h2 className="font-heading font-semibold mb-3">Expiry timeline</h2>
             <ExpiryTimeline items={timeline} loading={loading} />
           </div>
+          <div className="rounded-lg border border-border bg-card p-4">
+            <h2 className="font-heading font-semibold mb-3">Recently Deleted</h2>
+            <p className="text-xs text-muted-foreground mb-3">
+              Items stay here for 30 days, then are permanently removed from storage.
+            </p>
+            <DocumentTrash
+              items={trashItems}
+              loading={trashLoading}
+              saving={saving}
+              onRestore={handleRestore}
+              onPermanentDelete={handlePermanentDelete}
+            />
+          </div>
         </aside>
       </div>
 
@@ -176,6 +243,15 @@ export default function DocumentsHub() {
           onDownload={(d) => downloadDocument(d.id)}
           onFavorite={(d) => toggleFavorite(d.id)}
           onRename={(d, title) => updateDocument(d.id, { title })}
+          onUnlinkTrip={async (d) => {
+            try {
+              await updateDocument(d.id, { tripId: null })
+              showSuccess("Document unlinked from trip")
+            } catch (e) {
+              showError(e.message || "Could not unlink")
+            }
+          }}
+          onDelete={confirmMoveToTrash}
         />
       ) : null}
     </div>

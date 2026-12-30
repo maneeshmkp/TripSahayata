@@ -121,7 +121,7 @@ export function AdminRoles() {
             </div>
             <div className="mt-3 flex flex-wrap gap-1.5">
               {(r.permissions || []).map((p) => (
-                <span key={p} className="rounded bg-slate-100 px-2 py-0.5 text-[10px] font-mono text-slate-600">
+                <span key={p} className="rounded bg-slate-100 px-2 py-0.5 text-xs font-mono text-slate-600">
                   {p}
                 </span>
               ))}

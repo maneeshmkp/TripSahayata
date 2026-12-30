@@ -1,4 +1,7 @@
+import { fetchWithTimeout } from "./discovery/providerHttp.js"
+
 const NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
+const GEOCODE_TIMEOUT_MS = 6000
 const GOOGLE_GEOCODE_URL = "https://maps.googleapis.com/maps/api/geocode/json"
 const DEFAULT_USER_AGENT = "TravelItinerarySystem/1.0 (contact: developer@example.com)"
 const MIN_NOMINATIM_INTERVAL_MS = 1100
@@ -54,7 +57,10 @@ async function geocodePlaceGoogle(query) {
 
   try {
     const url = `${GOOGLE_GEOCODE_URL}?address=${encodeURIComponent(q)}&key=${encodeURIComponent(apiKey)}`
-    const res = await fetch(url, { headers: { Accept: "application/json" } })
+    const res = await fetchWithTimeout(url, {
+      timeoutMs: GEOCODE_TIMEOUT_MS,
+      init: { headers: { Accept: "application/json" } },
+    })
     if (!res.ok) {
       console.warn(`[geocode] Google HTTP ${res.status} for "${q.slice(0, 80)}"`)
       return cacheResult(cacheKey, null)
@@ -87,7 +93,7 @@ async function geocodePlaceGoogle(query) {
     return cacheResult(cacheKey, result)
   } catch (err) {
     console.warn(`[geocode] Google error for "${q.slice(0, 80)}":`, err?.message || err)
-    return cacheResult(cacheKey, null)
+    return null
   }
 }
 
@@ -109,10 +115,14 @@ async function geocodePlaceNominatim(query) {
 
   try {
     const url = `${NOMINATIM_URL}?format=jsonv2&limit=1&q=${encodeURIComponent(q)}`
-    const res = await fetch(url, {
-      headers: {
-        "User-Agent": getUserAgent(),
-        Accept: "application/json",
+    const res = await fetchWithTimeout(url, {
+      timeoutMs: GEOCODE_TIMEOUT_MS,
+      retries: 0,
+      init: {
+        headers: {
+          "User-Agent": getUserAgent(),
+          Accept: "application/json",
+        },
       },
     })
 
@@ -139,7 +149,7 @@ async function geocodePlaceNominatim(query) {
     }
     return cacheResult(cacheKey, result)
   } catch {
-    return cacheResult(cacheKey, null)
+    return null
   }
 }
 
@@ -215,7 +225,10 @@ export async function reverseGeocodePlace(latitude, longitude) {
     if (apiKey) {
       try {
         const url = `${GOOGLE_GEOCODE_URL}?latlng=${encodeURIComponent(`${lat},${lng}`)}&key=${encodeURIComponent(apiKey)}`
-        const res = await fetch(url, { headers: { Accept: "application/json" } })
+        const res = await fetchWithTimeout(url, {
+          timeoutMs: GEOCODE_TIMEOUT_MS,
+          init: { headers: { Accept: "application/json" } },
+        })
         const data = await res.json()
         if (data.status === "OK" && data.results?.[0]) {
           const result = {
@@ -240,8 +253,10 @@ async function reverseGeocodePlaceUncached(lat, lng, cacheKey) {
   try {
     await waitForNominatimRateLimit()
     const url = `https://nominatim.openstreetmap.org/reverse?lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lng)}&format=json`
-    const res = await fetch(url, {
-      headers: { Accept: "application/json", "User-Agent": getUserAgent() },
+    const res = await fetchWithTimeout(url, {
+      timeoutMs: GEOCODE_TIMEOUT_MS,
+      retries: 0,
+      init: { headers: { Accept: "application/json", "User-Agent": getUserAgent() } },
     })
     if (res.ok) {
       const data = await res.json()
@@ -253,7 +268,7 @@ async function reverseGeocodePlaceUncached(lat, lng, cacheKey) {
       return cacheResult(cacheKey, result)
     }
   } catch {
-    /* fall through */
+    return null
   }
 
   return cacheResult(cacheKey, null)

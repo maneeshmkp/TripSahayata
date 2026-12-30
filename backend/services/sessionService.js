@@ -7,6 +7,7 @@ import Session from "../models/Session.js"
 import User from "../models/User.js"
 import { toAuthPrincipal } from "../constants/rbac.js"
 import { recordSecurityEvent } from "../services/security/securityMetrics.js"
+import { hotDel, hotGetOrLoad } from "./hotCache.js"
 
 const ACCESS_TTL = process.env.ACCESS_TOKEN_EXPIRES || "15m"
 const REFRESH_DAYS = Number(process.env.REFRESH_TOKEN_DAYS || 7)
@@ -215,20 +216,26 @@ export async function revokeSession(sessionId, reason = "logout") {
     { _id: sessionId, revokedAt: null },
     { $set: { revokedAt: new Date(), revokeReason: reason } },
   )
+  hotDel(`session:${sessionId}`)
+}
+
+async function revokeMatchingSessions(filter, reason) {
+  const activeFilter = { ...filter, revokedAt: null }
+  const sessions = await Session.find(activeFilter).select("_id").lean()
+  const result = await Session.updateMany(
+    activeFilter,
+    { $set: { revokedAt: new Date(), revokeReason: reason } },
+  )
+  for (const session of sessions) hotDel(`session:${session._id}`)
+  return result
 }
 
 export async function revokeFamily(familyId, reason = "family_revoke") {
-  await Session.updateMany(
-    { familyId, revokedAt: null },
-    { $set: { revokedAt: new Date(), revokeReason: reason } },
-  )
+  await revokeMatchingSessions({ familyId }, reason)
 }
 
 export async function revokeAllUserSessions(userId, reason = "logout_all") {
-  const result = await Session.updateMany(
-    { userId, revokedAt: null },
-    { $set: { revokedAt: new Date(), revokeReason: reason } },
-  )
+  const result = await revokeMatchingSessions({ userId }, reason)
   return result.modifiedCount || 0
 }
 
@@ -246,13 +253,15 @@ export async function listUserSessions(userId, currentSessionId = null) {
   }))
 }
 
-export async function findActiveSession(sessionId) {
+export function findActiveSession(sessionId) {
   if (!sessionId) return null
-  return Session.findOne({
-    _id: sessionId,
-    revokedAt: null,
-    expiresAt: { $gt: new Date() },
-  })
+  return hotGetOrLoad(`session:${sessionId}`, 12_000, () =>
+    Session.findOne({
+      _id: sessionId,
+      revokedAt: null,
+      expiresAt: { $gt: new Date() },
+    }).lean(),
+  )
 }
 
 export { ACCESS_TTL, REFRESH_DAYS }

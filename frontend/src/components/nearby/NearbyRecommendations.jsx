@@ -460,7 +460,7 @@ function NearbyRecommendationsPanel({
       </div>
 
       {permHint ? (
-        <p className="text-[11px] text-muted-foreground mb-2">{permHint}</p>
+        <p className="text-xs text-muted-foreground mb-2">{permHint}</p>
       ) : null}
 
       {!initialized ? (

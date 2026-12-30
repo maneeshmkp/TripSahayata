@@ -1,17 +1,22 @@
 "use client"
+import { useFx } from "../../../context/FxContext"
 
 import { useState } from "react"
+import ScheduleEditor from "../schedule/ScheduleEditor"
 import { Calendar, Hotel, Activity, MapPin, Clock, DollarSign, Star, Ticket, Route, Loader2, ChevronDown } from "lucide-react"
 import WeatherBadge from "../../WeatherBadge"
 import WeatherByPlace from "../../weather/WeatherByPlace"
 import ActivityScheduleControls from "../../ActivityScheduleControls"
 import AvailabilityBadge from "../../availability/AvailabilityBadge"
 import { normalizeAvailabilityKey } from "../../availability/TripAvailability"
-import { formatMoney, DEFAULT_CURRENCY } from "../../../utils/budgetCalculations"
+import { DEFAULT_CURRENCY } from "../../../utils/budgetCalculations"
+import { useI18n } from "../../../context/I18nContext"
 import { activityFitClasses, buildDayActivitySuggestions, formatTempRange, tripTip } from "../../../utils/weatherLogic"
 import { categoryIcon } from "../workspaceConfig"
+import { ratingAttribution } from "../../../utils/ratingAttribution"
 
 function DayCard({ ctx, day, defaultOpen }) {
+  const { formatDisplay } = useFx()
   const {
     itinerary,
     forecastByDay,
@@ -19,6 +24,7 @@ function DayCard({ ctx, day, defaultOpen }) {
     canEdit,
     scheduleAdjustId,
     handleAdjustActivity,
+    handleSetVisit,
   } = ctx
   const [open, setOpen] = useState(defaultOpen)
   const currency = itinerary.budgetInsight?.currency || itinerary.budget?.currency || DEFAULT_CURRENCY
@@ -28,7 +34,7 @@ function DayCard({ ctx, day, defaultOpen }) {
   const daySuggestions = dayWeather ? buildDayActivitySuggestions(dayWeather.condition, day.activities) : null
 
   return (
-    <div className="bg-card border border-border/60 rounded-xl shadow-sm overflow-hidden">
+    <div className="tp-card overflow-hidden">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
@@ -48,7 +54,7 @@ function DayCard({ ctx, day, defaultOpen }) {
           ) : null}
           {dayBudget && dayBudget.dayTotal > 0 ? (
             <span className="text-sm font-normal text-muted-foreground">
-              · {formatMoney(dayBudget.dayTotal, currency)}
+              · {formatDisplay(dayBudget.dayTotal, currency).label}
             </span>
           ) : null}
         </div>
@@ -78,22 +84,31 @@ function DayCard({ ctx, day, defaultOpen }) {
                     return hotelAvail ? (
                       <>
                         <AvailabilityBadge status={hotelAvail.availability} label={hotelAvail.availabilityLabel} />
-                        <span className="text-sm font-semibold text-foreground">
-                          {formatMoney(hotelAvail.totalPrice, hotelAvail.currency || currency)}
-                        </span>
+                        {Number(hotelAvail.totalPrice) > 0 ? (
+                          <span className="text-sm font-semibold text-foreground">
+                            {formatDisplay(hotelAvail.totalPrice, hotelAvail.currency || currency).label}
+                          </span>
+                        ) : null}
                       </>
                     ) : null
                   })()}
-                  {day.hotel?.rating ? (
-                    <div className="flex items-center">
-                      {[...Array(5)].map((_, i) => (
-                        <Star
-                          key={i}
-                          className={`h-4 w-4 ${i < day.hotel.rating ? "text-secondary fill-current" : "text-muted-foreground"}`}
-                        />
-                      ))}
-                    </div>
-                  ) : null}
+                  {(() => {
+                    const attributed = ratingAttribution(day.hotel?.discovery?.source, day.hotel?.rating)
+                    return attributed.value != null && day.hotel?.discovery?.sourceId ? (
+                      <div className="flex items-center" aria-label={attributed.label}>
+                        {[...Array(5)].map((_, i) => (
+                          <Star
+                            key={i}
+                            className={`h-4 w-4 ${i < attributed.value ? "text-secondary fill-current" : "text-muted-foreground"}`}
+                          />
+                        ))}
+                      </div>
+                    ) : (
+                      <span className="text-xs text-muted-foreground">
+                        {attributed.label || "Rating not from a stay provider"}
+                      </span>
+                    )
+                  })()}
                 </div>
               </div>
               <p className="text-muted-foreground flex items-center">
@@ -128,12 +143,27 @@ function DayCard({ ctx, day, defaultOpen }) {
                             {activity.name}
                           </h5>
                           {activity.skipped ? (
-                            <span className="ml-2 shrink-0 text-[10px] uppercase tracking-wide px-2 py-0.5 rounded-full bg-muted-foreground/15 text-muted-foreground">
+                            <span className="ml-2 shrink-0 text-xs px-2 py-0.5 rounded-full bg-muted-foreground/15 text-muted-foreground">
                               Skipped
                             </span>
-                          ) : null}
+                          ) : activity.visitStatus === "visited" ? (
+                            <span className="ml-2 shrink-0 text-xs font-semibold text-foreground">Visited</span>
+                          ) : (
+                            <span className="ml-2 shrink-0 text-xs text-muted-foreground">Planned</span>
+                          )}
                         </div>
                         <div className="flex flex-col items-end gap-1 shrink-0">
+                          {canEdit && !activity.skipped ? (
+                            <button
+                              type="button"
+                              aria-pressed={activity.visitStatus === "visited"}
+                              disabled={scheduleAdjustId === activity._id}
+                              onClick={() => handleSetVisit?.(activity, activity.visitStatus === "visited" ? "planned" : "visited")}
+                              className="inline-flex min-h-11 items-center rounded-lg border border-border px-3 text-sm font-semibold"
+                            >
+                              {activity.visitStatus === "visited" ? "Undo visit" : "Mark as visited"}
+                            </button>
+                          ) : null}
                           <ActivityScheduleControls
                             activity={activity}
                             canEdit={canEdit}
@@ -145,7 +175,7 @@ function DayCard({ ctx, day, defaultOpen }) {
                             <AvailabilityBadge status={activityAvail.availability} label={activityAvail.availabilityLabel} />
                           ) : null}
                           {activity.time ? (
-                            <span className="text-sm text-muted-foreground bg-background px-2 py-1 rounded">{activity.time}</span>
+                            <span className="text-base font-semibold tabular-nums text-foreground">{activity.time}</span>
                           ) : null}
                           {weatherHint ? (
                             <span
@@ -181,14 +211,14 @@ function DayCard({ ctx, day, defaultOpen }) {
                         {activity.cost > 0 ? (
                           <div className="flex items-center font-medium text-foreground">
                             <DollarSign className="h-3 w-3 mr-0.5 text-primary" />
-                            {formatMoney(activity.cost, currency)}
+                            {formatDisplay(activity.cost, currency).label}
+                            <span className="ml-1 text-xs font-normal text-muted-foreground">estimate</span>
                           </div>
                         ) : null}
-                        {activityAvail ? (
+                        {Number(activityAvail?.price) > 0 ? (
                           <div className="flex items-center font-medium text-primary">
                             <Ticket className="h-3 w-3 mr-0.5" />
-                            {formatMoney(activityAvail.price, activityAvail.currency || currency)}
-                            <span className="text-xs text-muted-foreground ml-1">live</span>
+                            {formatDisplay(activityAvail.price, activityAvail.currency || currency).label}
                           </div>
                         ) : null}
                         <span className="px-2 py-1 bg-secondary/10 text-secondary rounded-full text-xs border border-secondary/20">
@@ -216,35 +246,60 @@ export default function ScheduleTab({ ctx }) {
     handleOptimizeTrip,
     optimizeLoading,
     canEdit,
+    setItinerary,
+    showSuccess,
   } = ctx
+  const { t } = useI18n()
+  const [editingSchedule, setEditingSchedule] = useState(false)
 
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <h2 className="font-heading font-semibold text-xl">Daily schedule</h2>
-          <p className="text-sm text-muted-foreground">Collapse days to focus. Reorder stops to reduce travel time.</p>
+          <h2 className="tp-h2">{t("workspace.scheduleTitle")}</h2>
+          <p className="mt-1 text-[0.9375rem] text-muted-foreground">{t("workspace.scheduleLead")}</p>
         </div>
-        {canEdit ? (
-          <button
-            type="button"
-            onClick={handleOptimizeTrip}
-            disabled={optimizeLoading}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-primary text-primary-foreground text-sm font-semibold hover:bg-primary/90 disabled:opacity-60 transition-colors shrink-0"
-          >
-            {optimizeLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Route className="h-4 w-4" />}
-            Optimize Trip
-          </button>
+        {canEdit && !editingSchedule ? (
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setEditingSchedule(true)}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg border border-border bg-card text-sm font-semibold"
+            >
+              Edit schedule
+            </button>
+            <button
+              type="button"
+              onClick={handleOptimizeTrip}
+              disabled={optimizeLoading}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-primary text-primary-foreground text-sm font-semibold hover:bg-primary/90 disabled:opacity-60 transition-colors shrink-0"
+            >
+              {optimizeLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Route className="h-4 w-4" />}
+              Optimize Trip
+            </button>
+          </div>
         ) : null}
       </div>
 
       <WeatherByPlace placesByDay={placesByDay} loading={placeWeatherLoading} error={placeWeatherError} />
 
+      {editingSchedule ? (
+        <ScheduleEditor
+          itinerary={itinerary}
+          onCancel={() => setEditingSchedule(false)}
+          onSaved={(data) => {
+            if (data) setItinerary(data)
+            setEditingSchedule(false)
+            showSuccess?.("Schedule updated")
+          }}
+        />
+      ) : (
       <div className="space-y-4">
         {itinerary.days.map((day, idx) => (
           <DayCard key={day._id} ctx={ctx} day={day} defaultOpen={idx === 0} />
         ))}
       </div>
+      )}
     </div>
   )
 }

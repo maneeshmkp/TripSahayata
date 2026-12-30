@@ -8,6 +8,7 @@ import {
   setAuthToken,
   setRefreshToken,
 } from "../utils/authStorage"
+import { isAuthSessionFailure } from "../utils/isAuthSessionFailure"
 import { resolveApiBaseUrl } from "../apiBaseUrl.helper.js"
 
 /** Production-safe base URL — never localhost when VITE_API_URL is missing in prod builds. */
@@ -105,14 +106,31 @@ api.interceptors.response.use(
         error.response?.data?.message ||
         error.response?.data?.error ||
         "The requested resource was not found."
-    } else if ([400, 429, 502, 503, 504].includes(error.response?.status)) {
+    } else if ([400, 402, 429, 502, 503, 504].includes(error.response?.status)) {
       const m = error.response?.data?.message
       if (typeof m === "string" && m.length > 0 && m.length < 800 && !m.trimStart().startsWith("{")) {
         error.message = m
       }
     } else if (error.response?.status === 401) {
       const url = String(error.config?.url || "")
-      const msg = error.response?.data?.message
+      const data = error.response?.data || {}
+      const msg = data.message
+      const code = data.code
+
+      if (
+        !isAuthSessionFailure({
+          status: 401,
+          code,
+          message: msg,
+        })
+      ) {
+        error.message =
+          typeof msg === "string" && msg.length > 0
+            ? msg
+            : "Request was not authorized for this payment action."
+        return Promise.reject(error)
+      }
+
       error.message =
         typeof msg === "string" && msg.length > 0 ? msg : "Session expired. Please sign in again."
 
@@ -141,6 +159,10 @@ api.interceptors.response.use(
           window.location.assign(`/login?session=expired&from=${from}`)
         }
       }
+    } else if (error.response?.status === 403) {
+      const m = error.response?.data?.message
+      if (typeof m === "string" && m.length > 0) error.message = m
+      else error.message = "You do not have permission to perform this action."
     } else if (error.response?.status === 500) {
       error.message = "Server error. Please try again later."
     } else if (!error.response) {
@@ -155,6 +177,7 @@ api.interceptors.response.use(
 export const itineraryAPI = {
   // Get all itineraries with optional filters
   getAll: (params = {}) => api.get("/itineraries", { params }),
+  listJourneys: () => api.get("/itineraries/journeys"),
 
   // Autocomplete (min ~2 chars recommended)
   getSuggestions: (search) =>
@@ -163,11 +186,30 @@ export const itineraryAPI = {
   // Get single itinerary by ID
   getById: (id) => api.get(`/itineraries/${id}`),
 
+  /** Unified trip journey read model */
+  getJourney: (id) => api.get(`/trips/${id}/journey`),
+  listMemories: (id, params = {}) => api.get(`/itineraries/${id}/memories`, { params }),
+  createMemoryIntent: (id, body) => api.post(`/itineraries/${id}/memories/upload-intent`, body),
+  completeMemoryUpload: (id, body) => api.post(`/itineraries/${id}/memories/upload-complete`, body),
+  createMemory: (id, formData, config = {}) => api.post(`/itineraries/${id}/memories`, formData, config),
+  updateMemory: (id, memoryId, body) => api.patch(`/itineraries/${id}/memories/${memoryId}`, body),
+  deleteMemory: (id, memoryId) => api.delete(`/itineraries/${id}/memories/${memoryId}`),
+  getStory: (id) => api.get(`/itineraries/${id}/story`),
+  generateStory: (id) => api.post(`/itineraries/${id}/story/generate`, {}, { timeout: 120000 }),
+  updateStory: (id, body) => api.patch(`/itineraries/${id}/story`, body),
+  /** Travel Mode read model. `tz` is the device IANA zone, used only when the destination zone is unknown. */
+  getTravelMode: (id, tz) => api.get(`/trips/${id}/travel-mode`, { params: tz ? { tz } : {} }),
+  planDiscovery: (id, body) => api.post(`/itineraries/${id}/plan-discovery`, body),
+  bookFromPlan: (id, body) => api.post(`/itineraries/${id}/bookings/from-plan`, body),
+
   // Create new itinerary
   create: (data) => api.post("/itineraries", data),
 
   // Update itinerary
   update: (id, data) => api.put(`/itineraries/${id}`, data),
+
+  /** Replace the saved day and activity schedule. Does not create a new itinerary. */
+  updateSchedule: (id, data) => api.put(`/itineraries/${id}/schedule`, data),
 
   // Delete itinerary
   delete: (id) => api.delete(`/itineraries/${id}`),
@@ -196,6 +238,10 @@ export const itineraryAPI = {
   adjustActivity: (id, activityId, { skipped = true } = {}) =>
     api.post(`/itineraries/${id}/activities/${activityId}/skip`, { skipped }),
 
+  /** Explicit traveler confirmation. A photo does not mark a place visited. */
+  setActivityVisit: (id, activityId, status) =>
+    api.post(`/itineraries/${id}/activities/${activityId}/visit`, { status }),
+
   /** Enable collaborative editing (owner) */
   enableCollaboration: (id) => api.post(`/itineraries/${id}/collaborate/enable`),
 
@@ -216,6 +262,31 @@ export const itineraryAPI = {
 }
 
 /** Live availability (SerpAPI / Google Travel) */
+export const savedDiscoveryAPI = {
+  list: (params, config = {}) => api.get("/saved", { ...config, params }),
+  create: (body) => api.post("/saved", body),
+  remove: (id) => api.delete(`/saved/${id}`),
+  trips: () => api.get("/saved/trips"),
+}
+
+export const discoveryAPI = {
+  providers: (config = {}) => api.get("/discover/providers", config),
+  destinations: (params, config = {}) => api.get("/discover/destinations", { ...config, params }),
+  summary: (name, config = {}) => api.get(`/discover/destinations/${encodeURIComponent(name)}/summary`, config),
+  hotels: (name, params, config = {}) =>
+    api.get(`/discover/destinations/${encodeURIComponent(name)}/hotels`, { ...config, params }),
+  activities: (name, params, config = {}) =>
+    api.get(`/discover/destinations/${encodeURIComponent(name)}/activities`, { ...config, params }),
+  flights: (name, params, config = {}) =>
+    api.get(`/discover/destinations/${encodeURIComponent(name)}/flights`, { ...config, params }),
+  places: (name, kind, params, config = {}) =>
+    api.get(`/discover/destinations/${encodeURIComponent(name)}/places/${kind}`, { ...config, params }),
+  attraction: (slug, params, config = {}) =>
+    api.get(`/discover/attractions/${encodeURIComponent(slug)}`, { ...config, params }),
+  attractionSummary: (slug, params, config = {}) =>
+    api.get(`/discover/attractions/${encodeURIComponent(slug)}/summary`, { ...config, params }),
+}
+
 export const availabilityAPI = {
   getHotels: (params = {}) => api.get("/hotels", { params }),
   getFlights: (params = {}) => api.get("/flights", { params }),
@@ -291,13 +362,27 @@ export const weatherAPI = {
 }
 
 // Authentication API calls
+export const fxAPI = {
+  rates: () => api.get("/fx/rates"),
+}
+
 export const authAPI = {
   signup: (data) => api.post("/auth/signup", data),
   login: (data) => api.post("/auth/login", data),
+  google: (data) => api.post("/auth/google", data),
   refresh: (data) => api.post("/auth/refresh", data),
   forgotPassword: (data) => api.post("/auth/forgot-password", data),
   resetPassword: (token, data) => api.post(`/auth/reset-password/${token}`, data),
   getCurrentUser: () => api.get("/auth/me"),
+  getPreferences: () => api.get("/users/me/preferences"),
+  updatePreferences: (data) => api.patch("/users/me/preferences", data),
+  updateProfile: (data) => api.patch("/auth/profile", data),
+  uploadAvatar: (file) => {
+    const body = new FormData()
+    body.append("file", file)
+    return api.post("/auth/profile/avatar", body)
+  },
+  deleteAvatar: () => api.delete("/auth/profile/avatar"),
   logout: () => api.post("/auth/logout"),
   logoutAll: () => api.post("/auth/logout-all"),
   listSessions: () => api.get("/auth/sessions"),
@@ -335,6 +420,7 @@ export const bookingAPI = {
   update: (id, data) => api.put(`/bookings/${id}`, data),
   delete: (id) => api.delete(`/bookings/${id}`),
   convertExpense: (id) => api.post(`/bookings/${id}/convert-expense`),
+  recordOutcome: (id, data) => api.post(`/bookings/${id}/record-outcome`, data),
   tripList: (tripId, params = {}) => api.get(`/trips/${tripId}/bookings`, { params }),
   tripTimeline: (tripId) => api.get(`/trips/${tripId}/bookings/timeline`),
   tripMapMarkers: (tripId) => api.get(`/trips/${tripId}/bookings/map-markers`),
@@ -351,8 +437,20 @@ export const documentAPI = {
     api.post("/documents", formData, {
       timeout: 120000,
     }),
+  previewImport: (formData) =>
+    api.post("/documents/preview", formData, {
+      timeout: 120000,
+    }),
+  confirmImport: (importId, data) =>
+    api.post(`/documents/confirm/${importId}`, data, {
+      timeout: 120000,
+    }),
+  cancelImport: (importId) => api.post(`/documents/cancel/${importId}`),
   update: (id, data) => api.put(`/documents/${id}`, data),
   delete: (id) => api.delete(`/documents/${id}`),
+  trash: (params = {}) => api.get("/documents/trash", { params }),
+  restore: (id) => api.post(`/documents/${id}/restore`),
+  permanentDelete: (id) => api.delete(`/documents/${id}/permanent`),
   favorite: (id) => api.post(`/documents/favorite/${id}`),
   download: (id) => api.get(`/documents/${id}/download`),
   tripList: (tripId, params = {}) => api.get(`/trips/${tripId}/documents`, { params }),
@@ -439,6 +537,55 @@ export const calendarAPI = {
   import: (tripId, ics) => api.post("/calendar/import", { tripId, ics }),
 }
 
+/** Premium payments (Phase 3A/3B) — entitlement is server-authoritative */
+export const paymentAPI = {
+  catalog: () => api.get("/payments/catalog"),
+  myEntitlements: () => api.get("/payments/entitlements/me"),
+  list: (params = {}) => api.get("/payments", { params }),
+  get: (id) => api.get(`/payments/${id}`),
+  create: (data, { idempotencyKey } = {}) =>
+    api.post("/payments", data, {
+      headers: idempotencyKey
+        ? { "Idempotency-Key": idempotencyKey, "X-Idempotency-Key": idempotencyKey }
+        : undefined,
+    }),
+  cancel: (id) => api.post(`/payments/${id}/cancel`),
+  verify: (id, data) => api.post(`/payments/${id}/verify`, data),
+}
+
+/** Application Premium trial + one-time plan checkout (normal users) */
+export const premiumAPI = {
+  status: () => api.get("/premium/status"),
+  plans: () => api.get("/premium/plans"),
+  entitlement: () => api.get("/premium/entitlement"),
+  startTrial: () => api.post("/premium/trial/start"),
+  validateCoupon: (data) => api.post("/premium/coupon/validate", data),
+  checkout: (data, { idempotencyKey } = {}) =>
+    api.post("/premium/checkout", data, {
+      headers: idempotencyKey
+        ? { "Idempotency-Key": idempotencyKey, "X-Idempotency-Key": idempotencyKey }
+        : undefined,
+    }),
+  paymentStatus: (id) => api.get(`/premium/payment/status/${id}`),
+}
+
+/** Razorpay subscriptions — admin ₹1 TEST ONLY (not used on /premium) */
+export const subscriptionAPI = {
+  catalog: (params = {}) => api.get("/subscriptions/catalog", { params }),
+  me: () => api.get("/subscriptions/me"),
+  create: (data, { idempotencyKey, headers } = {}) =>
+    api.post("/subscriptions", data, {
+      headers: {
+        ...(idempotencyKey
+          ? { "Idempotency-Key": idempotencyKey, "X-Idempotency-Key": idempotencyKey }
+          : {}),
+        ...(headers || {}),
+      },
+    }),
+  cancel: (id, data = {}) => api.post(`/subscriptions/${id}/cancel`, data),
+}
+
+
 // Health check
 export const healthCheck = () => api.get("/health")
 
@@ -477,6 +624,8 @@ export const adminAPI = {
   myUsage: () => api.get("/admin/usage/me"),
   security: () => api.get("/admin/security"),
   securitySessions: (params = {}) => api.get("/admin/security/sessions", { params }),
+  listSubscriptions: (params = {}) => api.get("/admin/subscriptions", { params }),
+  getSubscription: (id) => api.get(`/admin/subscriptions/${id}`),
 }
 
 /** Admin monitoring (requires admin:monitoring) */

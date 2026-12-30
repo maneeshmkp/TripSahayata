@@ -7,6 +7,12 @@ export const GITHUB_URL =
 export const LINKEDIN_URL =
   import.meta.env.VITE_LINKEDIN_URL || "https://www.linkedin.com/"
 
+export const TWITTER_URL = import.meta.env.VITE_TWITTER_URL || "https://twitter.com/"
+
+export const INSTAGRAM_URL = import.meta.env.VITE_INSTAGRAM_URL || "https://www.instagram.com/"
+
+export const FACEBOOK_URL = import.meta.env.VITE_FACEBOOK_URL || "https://www.facebook.com/"
+
 export const CONTACT_EMAIL =
   import.meta.env.VITE_CONTACT_EMAIL || "hello@travelplan.app"
 

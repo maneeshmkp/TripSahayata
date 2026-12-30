@@ -1,7 +1,7 @@
 "use client"
+import { useFx } from "../../context/FxContext"
 
 import { Calendar, Copy, CreditCard, Pencil, Trash2 } from "lucide-react"
-import { formatMoney } from "../../utils/budgetCalculations"
 import { expenseCategoryIcon, expenseCategoryLabel } from "../../constants/expenseCategories"
 import { paymentMethodLabel } from "../../constants/paymentMethods"
 import { normalizeCurrency } from "../../constants/currencies"
@@ -9,7 +9,7 @@ import { expenseDisplayTitle, getCategoryAccent } from "./expenseUtils"
 
 function PaymentIcon({ method }) {
   if (method === "cash") {
-    return <span className="text-[10px] font-semibold">$</span>
+    return <span className="text-xs font-semibold">$</span>
   }
   return <CreditCard className="h-3 w-3" />
 }
@@ -23,10 +23,11 @@ export default function ExpenseCard({
   onDelete,
   onDuplicate,
 }) {
+  const { formatDisplay } = useFx()
   const accent = getCategoryAccent(expense.category)
   const title = expenseDisplayTitle(expense)
   const catLabel = expenseCategoryLabel(expense.category)
-  const amount = formatMoney(expense.amount, normalizeCurrency(expense.currency, currency))
+  const amount = formatDisplay(expense.amount, normalizeCurrency(expense.currency, currency)).label
   const dateStr = expense.spentAt
     ? new Date(expense.spentAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })
     : null
@@ -52,21 +53,21 @@ export default function ExpenseCard({
             <div className="min-w-0">
               <p className="font-medium text-foreground truncate leading-snug">{title}</p>
               <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium ${accent.badge}`}>
+                <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${accent.badge}`}>
                   {catLabel}
                 </span>
                 {expense.dayNumber ? (
-                  <span className="inline-flex items-center gap-0.5 rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+                  <span className="inline-flex items-center gap-0.5 rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
                     Day {expense.dayNumber}
                   </span>
                 ) : null}
                 {dateStr ? (
-                  <span className="inline-flex items-center gap-0.5 rounded-full bg-muted px-2 py-0.5 text-[10px] text-muted-foreground">
+                  <span className="inline-flex items-center gap-0.5 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
                     <Calendar className="h-2.5 w-2.5" />
                     {dateStr}
                   </span>
                 ) : null}
-                <span className="inline-flex items-center gap-0.5 rounded-full bg-muted px-2 py-0.5 text-[10px] text-muted-foreground">
+                <span className="inline-flex items-center gap-0.5 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
                   <PaymentIcon method={expense.paymentMethod} />
                   {paymentMethodLabel(expense.paymentMethod)}
                 </span>

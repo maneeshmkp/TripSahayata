@@ -1,11 +1,12 @@
 "use client"
 
-import { formatMoney, DEFAULT_CURRENCY } from "../../utils/budgetCalculations"
+import { DEFAULT_CURRENCY } from "../../utils/budgetCalculations"
+import { useFx } from "../../context/FxContext"
 
 function StatCard({ label, value, hint, emphasize = false }) {
   return (
     <div className="min-w-0 rounded-xl border border-border bg-card p-3 sm:p-4">
-      <p className="text-[11px] sm:text-xs font-medium text-muted-foreground leading-tight">{label}</p>
+      <p className="text-xs sm:text-sm font-medium text-muted-foreground leading-tight">{label}</p>
       <p
         className={`mt-1 font-bold text-foreground tabular-nums break-words ${
           emphasize ? "text-base sm:text-lg" : "text-xl sm:text-2xl"
@@ -13,12 +14,13 @@ function StatCard({ label, value, hint, emphasize = false }) {
       >
         {value}
       </p>
-      {hint ? <p className="text-[11px] text-muted-foreground mt-1 leading-snug">{hint}</p> : null}
+      {hint ? <p className="text-xs text-muted-foreground mt-1 leading-snug">{hint}</p> : null}
     </div>
   )
 }
 
 export default function BookingDashboard({ stats, currency = DEFAULT_CURRENCY, compact = false }) {
+  const { formatDisplay } = useFx()
   if (!stats) return null
 
   return (
@@ -33,7 +35,7 @@ export default function BookingDashboard({ stats, currency = DEFAULT_CURRENCY, c
       <StatCard label="Completed" value={stats.completed} />
       <StatCard label="Cancelled" value={stats.cancelled} />
       <StatCard label="Pending" value={stats.pending} />
-      <StatCard label="Total cost" value={formatMoney(stats.totalCost, currency)} emphasize />
+      <StatCard label="Total cost" value={formatDisplay(stats.totalCost, currency).label} emphasize />
       <StatCard label="This week" value={stats.upcomingThisWeek} hint="Upcoming in 7 days" />
     </div>
   )

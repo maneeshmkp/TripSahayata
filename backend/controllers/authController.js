@@ -16,11 +16,17 @@ import {
   listUserSessions,
   signAccessToken,
 } from "../services/sessionService.js"
+import { authenticateWithGoogle, authenticateWithGoogleAccessToken } from "../services/auth/googleAuthService.js"
 import { setRefreshCookie, clearRefreshCookie } from "../middlewares/security.js"
+import { publicTravelProfile, sanitizeTravelProfile } from "../utils/travelProfile.js"
+import { applyPreferencePatch, preferencePatchFromBody, publicPreferences } from "../utils/displayPreferences.js"
 import { recordSecurityEvent } from "../services/security/securityMetrics.js"
+import { removeProfileAvatar, resolveDisplayAvatar, saveProfileAvatar } from "../services/profile/avatarService.js"
+import { AVATAR_STORAGE_MESSAGE } from "../utils/avatarFile.js"
 
-function toPublicUser(user, tenant = null) {
+async function toPublicUser(user, tenant = null) {
   const principal = toAuthPrincipal(user)
+  const avatar = await resolveDisplayAvatar(user)
   return {
     id: user._id,
     name: user.name,
@@ -30,6 +36,13 @@ function toPublicUser(user, tenant = null) {
     status: user.status || "active",
     tenantId: principal.tenantId,
     tenantRole: principal.tenantRole || user.tenantRole || null,
+    emailVerified: Boolean(user.emailVerified),
+    avatarUrl: avatar.avatarUrl,
+    hasUploadedAvatar: avatar.hasUploadedAvatar,
+    authProviders: Array.isArray(user.authProviders) ? user.authProviders : ["local"],
+    createdAt: user.createdAt || null,
+    travelProfile: publicTravelProfile(user.travelProfile),
+    preferences: publicPreferences(user.preferences),
     tenant: tenant
       ? {
           id: tenant._id,
@@ -42,7 +55,7 @@ function toPublicUser(user, tenant = null) {
   }
 }
 
-function authResponse(res, { user, tenant, accessToken, refreshToken, session, message }) {
+async function authResponse(res, { user, tenant, accessToken, refreshToken, session, message }) {
   setRefreshCookie(res, refreshToken)
   return res.json({
     success: true,
@@ -52,7 +65,7 @@ function authResponse(res, { user, tenant, accessToken, refreshToken, session, m
     refreshToken,
     expiresIn: process.env.ACCESS_TOKEN_EXPIRES || "15m",
     session,
-    user: toPublicUser(user, tenant),
+    user: await toPublicUser(user, tenant),
   })
 }
 
@@ -107,6 +120,8 @@ export const signup = async (req, res) => {
       role: "user",
       status: "active",
       tenantRole: TENANT_ROLES.OWNER,
+      authProviders: ["local"],
+      emailVerified: false,
     })
 
     const tenant = await createPersonalTenantForUser(user)
@@ -135,7 +150,7 @@ export const signup = async (req, res) => {
       { source: "authController.signup", userId: String(user._id), dedupeKey: `signup:${user._id}` },
     )
 
-    return authResponse(res.status(201), {
+    return await authResponse(res.status(201), {
       user,
       tenant,
       accessToken,
@@ -176,6 +191,14 @@ export const login = async (req, res) => {
       return res.status(401).json({
         success: false,
         message: "Invalid credentials",
+      })
+    }
+
+    if (!user.password) {
+      return res.status(401).json({
+        success: false,
+        message: "This account uses Google sign-in. Please continue with Google.",
+        code: "USE_GOOGLE_SIGN_IN",
       })
     }
 
@@ -224,7 +247,7 @@ export const login = async (req, res) => {
       { source: "authController.login", userId: String(user._id) },
     )
 
-    return authResponse(res, {
+    return await authResponse(res, {
       user,
       tenant,
       accessToken,
@@ -237,6 +260,59 @@ export const login = async (req, res) => {
     res.status(500).json({
       success: false,
       message: error.message || "Error logging in",
+    })
+  }
+}
+
+/**
+ * @desc    Google Sign-In / Sign-Up (ID token credential)
+ * @route   POST /api/auth/google
+ */
+export const googleAuth = async (req, res) => {
+  try {
+    const credential = req.body?.credential || req.body?.idToken || req.body?.token
+    const accessToken = typeof req.body?.accessToken === "string" ? req.body.accessToken.trim() : ""
+    if ((!credential || typeof credential !== "string") && !accessToken) {
+      return res.status(400).json({
+        success: false,
+        code: "GOOGLE_CREDENTIAL_REQUIRED",
+        message: "Google credential is required",
+      })
+    }
+
+    const result = accessToken
+      ? await authenticateWithGoogleAccessToken({ accessToken, req })
+      : await authenticateWithGoogle({ credential, req })
+    logAuth.info("Google auth success", {
+      userId: String(result.user._id),
+      created: result.created,
+      linked: result.linked,
+    })
+
+    return await authResponse(res.status(result.created ? 201 : 200), {
+      user: result.user,
+      tenant: result.tenant,
+      accessToken: result.accessToken,
+      refreshToken: result.refreshToken,
+      session: result.session,
+      message: result.message,
+    })
+  } catch (error) {
+    const status = error.statusCode || error.status || 500
+    const code = error.code || "GOOGLE_AUTH_FAILED"
+    if (status >= 500) {
+      logAuth.error("Google auth failed", { message: error.message, code })
+    } else {
+      logAuth.warn("Google auth rejected", { message: error.message, code })
+    }
+    recordSecurityEvent("failed_google_login", { ip: req.ip, code })
+    return res.status(status).json({
+      success: false,
+      code,
+      message:
+        status >= 500
+          ? "Unable to sign in with Google. Please try again."
+          : error.message || "Unable to sign in with Google. Please try again.",
     })
   }
 }
@@ -269,7 +345,7 @@ export const refresh = async (req, res) => {
       req,
     })
 
-    return authResponse(res, {
+    return await authResponse(res, {
       user: result.user,
       tenant,
       accessToken: result.accessToken,
@@ -387,10 +463,7 @@ export const forgotPassword = async (req, res) => {
     const isDev = process.env.NODE_ENV !== "production"
     if (isDev) {
       logAuth.warn("Password reset email failed; returning reset URL for development", {
-        email: user.email,
         code: emailResult.code,
-        message: emailResult.message,
-        resetUrl,
       })
       return res.status(200).json({
         success: true,
@@ -464,7 +537,7 @@ export const resetPassword = async (req, res) => {
       req,
     })
 
-    return authResponse(res, {
+    return await authResponse(res, {
       user,
       tenant: null,
       accessToken,
@@ -477,6 +550,74 @@ export const resetPassword = async (req, res) => {
       success: false,
       message: error.message || "Error resetting password",
     })
+  }
+}
+
+/** PATCH /auth/profile — name and travel preferences for the signed-in user. */
+export const updateProfile = async (req, res) => {
+  try {
+    const user = await User.findById(req.user._id)
+    if (!user) return res.status(404).json({ success: false, message: "User not found" })
+
+    if (typeof req.body?.name === "string") {
+      const name = req.body.name.trim()
+      if (name.length < 2 || name.length > 80) {
+        return res.status(400).json({ success: false, message: "Name must be between 2 and 80 characters" })
+      }
+      user.name = name
+    }
+
+    if (req.body?.travelProfile && typeof req.body.travelProfile === "object") {
+      user.travelProfile = sanitizeTravelProfile(req.body.travelProfile)
+      user.markModified("travelProfile")
+    }
+
+    user.updatedBy = user._id
+    await user.save()
+
+    res.status(200).json({
+      success: true,
+      user: await toPublicUser(user, req.tenant || null),
+    })
+  } catch (error) {
+    res.status(500).json({ success: false, message: "Could not update profile" })
+  }
+}
+
+/** GET /users/me/preferences — signed-in user only. Missing fields fall back to India / English / INR. */
+export const getPreferences = async (req, res) => {
+  try {
+    const user = await User.findById(req.user._id).select("preferences")
+    if (!user) return res.status(404).json({ success: false, message: "User not found" })
+    res.status(200).json({ success: true, preferences: publicPreferences(user.preferences) })
+  } catch {
+    res.status(500).json({ success: false, message: "Could not load preferences" })
+  }
+}
+
+/** PATCH /users/me/preferences — partial, idempotent, and scoped to the authenticated user. */
+export const updatePreferences = async (req, res) => {
+  try {
+    const user = await User.findById(req.user._id)
+    if (!user) return res.status(404).json({ success: false, message: "User not found" })
+
+    const result = applyPreferencePatch(user.preferences, preferencePatchFromBody(req.body))
+    if (!result.ok) {
+      return res.status(400).json({ success: false, message: result.message })
+    }
+
+    user.preferences = result.preferences
+    user.markModified("preferences")
+    user.updatedBy = user._id
+    await user.save()
+
+    res.status(200).json({
+      success: true,
+      preferences: publicPreferences(user.preferences),
+      user: await toPublicUser(user, req.tenant || null),
+    })
+  } catch {
+    res.status(500).json({ success: false, message: "Could not update preferences" })
   }
 }
 
@@ -493,8 +634,42 @@ export const getCurrentUser = async (req, res) => {
   }
   res.status(200).json({
     success: true,
-    user: toPublicUser(req.user, tenant),
+    user: await toPublicUser(req.user, tenant),
   })
+}
+
+/** POST /auth/profile/avatar — the signed-in user only. Identity comes from the session. */
+export const uploadAvatar = async (req, res) => {
+  try {
+    const user = await User.findById(req.user._id)
+    if (!user) return res.status(404).json({ success: false, message: "User not found" })
+    const result = await saveProfileAvatar({
+      user,
+      buffer: req.file?.buffer,
+      mimeType: req.file?.mimetype,
+    })
+    if (!result.ok) {
+      return res.status(result.status || 400).json({ success: false, message: result.message })
+    }
+    res.status(200).json({ success: true, user: await toPublicUser(user, req.tenant || null) })
+  } catch {
+    res.status(500).json({ success: false, message: AVATAR_STORAGE_MESSAGE })
+  }
+}
+
+/** DELETE /auth/profile/avatar — deletes only this user's stored avatar object. */
+export const deleteAvatar = async (req, res) => {
+  try {
+    const user = await User.findById(req.user._id)
+    if (!user) return res.status(404).json({ success: false, message: "User not found" })
+    const result = await removeProfileAvatar({ user })
+    if (!result.ok) {
+      return res.status(result.status || 400).json({ success: false, message: result.message })
+    }
+    res.status(200).json({ success: true, user: await toPublicUser(user, req.tenant || null) })
+  } catch {
+    res.status(500).json({ success: false, message: AVATAR_STORAGE_MESSAGE })
+  }
 }
 
 /** @deprecated kept for internal tooling — prefer session tokens */

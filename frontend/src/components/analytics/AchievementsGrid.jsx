@@ -18,7 +18,7 @@ export default function AchievementsGrid({ achievements = [] }) {
         >
           <p className="text-2xl">{a.icon || "🏅"}</p>
           <p className="text-xs font-semibold mt-1">{a.title}</p>
-          <p className="text-[10px] text-muted-foreground mt-0.5">{a.description}</p>
+          <p className="text-xs text-muted-foreground mt-0.5">{a.description}</p>
         </div>
       ))}
     </div>

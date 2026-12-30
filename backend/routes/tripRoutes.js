@@ -1,6 +1,7 @@
 import express from "express"
-import { param } from "express-validator"
+import { param, query } from "express-validator"
 import { validationResult } from "express-validator"
+import { travelModeRateLimiter } from "../middlewares/rateLimiter.js"
 import { protect } from "../middlewares/authMiddleware.js"
 import { requirePermission } from "../middlewares/rbac.js"
 import { PERMISSIONS } from "../constants/rbac.js"
@@ -10,6 +11,8 @@ import {
   getTripBookingMarkers,
 } from "../controllers/booking/bookingController.js"
 import { getTripDocuments } from "../controllers/document/documentController.js"
+import { getTripJourneyHandler } from "../controllers/trips/journeyController.js"
+import { getTravelModeHandler } from "../controllers/trips/travelModeController.js"
 
 const router = express.Router()
 router.use(protect)
@@ -23,6 +26,15 @@ function handleValidation(req, res, next) {
   next()
 }
 
+router.get("/:id/journey", param("id").isMongoId(), handleValidation, getTripJourneyHandler)
+router.get(
+  "/:id/travel-mode",
+  travelModeRateLimiter,
+  param("id").isMongoId(),
+  query("tz").optional().isString().isLength({ max: 64 }),
+  handleValidation,
+  getTravelModeHandler,
+)
 router.get("/:id/bookings/timeline", param("id").isMongoId(), handleValidation, getTripBookingsTimeline)
 router.get("/:id/bookings/map-markers", param("id").isMongoId(), handleValidation, getTripBookingMarkers)
 router.get("/:id/bookings", param("id").isMongoId(), handleValidation, getTripBookings)

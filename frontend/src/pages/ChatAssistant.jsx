@@ -22,12 +22,12 @@ export default function ChatAssistant() {
   }, [location.pathname, navigate])
 
   return (
-    <div className="flex flex-col flex-1 min-h-0 w-full max-w-3xl mx-auto px-4 sm:px-6 py-4">
+    <div className="flex h-full min-h-0 w-full flex-1 flex-col">
       {toasts.map((toast) => (
         <Toast key={toast.id} type={toast.type} message={toast.message} onClose={() => removeToast(toast.id)} />
       ))}
 
-      <header className="mb-3 shrink-0">
+      <header className="mb-3 shrink-0 px-4 pt-4 sm:px-6">
         <h1 className="font-heading font-bold text-2xl text-foreground flex items-center gap-2">
           <MessageCircle className="h-7 w-7 text-primary" />
           Travel Copilot

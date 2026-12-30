@@ -1,3 +1,4 @@
+import { useFx } from "../../context/FxContext"
 import {
   PieChart,
   Pie,
@@ -12,8 +13,6 @@ import {
   ResponsiveContainer,
   Legend,
 } from "recharts"
-import { formatMoney } from "../../utils/budgetCalculations"
-
 const PIE_COLORS = [
   "#3b82f6",
   "#10b981",
@@ -30,13 +29,14 @@ const PIE_COLORS = [
 ]
 
 function ChartTooltip({ active, payload, currency }) {
+  const { formatDisplay } = useFx()
   if (!active || !payload?.length) return null
   const item = payload[0]
   const value = item.value ?? item.payload?.amount ?? item.payload?.cumulative
   return (
     <div className="rounded-lg border border-border bg-card px-3 py-2 text-xs shadow-md">
       <p className="font-medium text-foreground">{item.name || item.payload?.day}</p>
-      <p className="text-muted-foreground">{formatMoney(value, currency)}</p>
+      <p className="text-muted-foreground">{formatDisplay(value, currency).label}</p>
     </div>
   )
 }

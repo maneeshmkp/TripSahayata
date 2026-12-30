@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import { ChevronLeft, ChevronRight } from "lucide-react"
+import { useI18n } from "../context/I18nContext"
 
 const pic = (seed, s = 160) =>
   `https://picsum.photos/seed/${encodeURIComponent(`travelplan-testimonial-${seed}`)}/${s}/${s}`
@@ -14,30 +15,9 @@ const SATELLITE_LEFT = ["orbit-L0", "orbit-L1", "orbit-L2"]
 const SATELLITE_RIGHT = ["orbit-R0", "orbit-R1", "orbit-R2"]
 
 const TESTIMONIALS = [
-  {
-    headline: "Solo trip turned life-changing!",
-    quote:
-      "I booked a solo trip to Japan — the AI itinerary suggested such offbeat places I'd never have found myself. Met amazing people, had local food tours, and even joined a pottery workshop!",
-    name: "Isha",
-    location: "Madhya Pradesh",
-    avatarSeed: "isha",
-  },
-  {
-    headline: "Family week, zero chaos",
-    quote:
-      "We used TravelPlan for a 6-day hill-station run with two kids. Day labels, hotels, and activities were all in one place. Sharing the link with grandparents was the easiest part of the whole trip.",
-    name: "Rahul",
-    location: "Bengaluru",
-    avatarSeed: "rahul",
-  },
-  {
-    headline: "Finally a plan we actually followed",
-    quote:
-      "Usually our spreadsheets die after day two. Here we could tweak times, add highlights, and lean on AI for descriptions when we were tired. Felt like a real product, not a template.",
-    name: "Meera",
-    location: "Pune",
-    avatarSeed: "meera",
-  },
+  { id: 1, name: "Isha", location: "Madhya Pradesh", avatarSeed: "isha" },
+  { id: 2, name: "Rahul", location: "Bengaluru", avatarSeed: "rahul" },
+  { id: 3, name: "Meera", location: "Pune", avatarSeed: "meera" },
 ]
 
 const satelliteShell =
@@ -53,8 +33,9 @@ const centerSizes =
   "h-[7.25rem] w-[7.25rem] sm:h-36 sm:w-36 md:h-44 md:w-44 lg:h-56 lg:w-56 xl:h-64 xl:w-64 2xl:h-72 2xl:w-72"
 
 function TestimonialsSection() {
+  const { t } = useI18n()
   const [index, setIndex] = useState(0)
-  const t = TESTIMONIALS[index]
+  const story = TESTIMONIALS[index]
   const n = TESTIMONIALS.length
 
   const prev = () => setIndex((i) => (i - 1 + n) % n)
@@ -64,7 +45,7 @@ function TestimonialsSection() {
     <section className="border-t border-border/60 bg-background py-20 sm:py-24 md:py-32 lg:py-40">
       <div className="mx-auto w-full max-w-7xl px-4 text-center sm:px-6 lg:px-8">
         <h2 className="type-section-title">
-          What Our Happy Travelers Say
+          {t("home.storiesTitle")}
         </h2>
 
         <div className="mx-auto mt-12 w-full max-w-7xl origin-center scale-[0.78] min-[380px]:scale-[0.88] min-[420px]:scale-95 sm:mt-14 sm:scale-100 md:mt-16 lg:mt-20">
@@ -85,7 +66,7 @@ function TestimonialsSection() {
 
           <div className={`${centerShell} ${centerSizes}`}>
             <img
-              src={pic(t.avatarSeed, IMG_CENTER)}
+              src={pic(story.avatarSeed, IMG_CENTER)}
               alt=""
               width={IMG_CENTER}
               height={IMG_CENTER}
@@ -131,13 +112,13 @@ function TestimonialsSection() {
 
           <div className="mx-auto max-w-3xl px-11 sm:px-14 md:px-16 lg:max-w-4xl lg:px-20">
             <p className="type-section-heading text-xl sm:text-2xl md:text-3xl lg:text-[2.125rem]">
-              {t.headline}
+              {t(`home.story.${story.id}.title`)}
             </p>
             <blockquote className="type-lead mt-5 sm:mt-6 md:text-xl lg:text-[1.35rem]">
-              &ldquo;{t.quote}&rdquo;
+              &ldquo;{t(`home.story.${story.id}.quote`)}&rdquo;
             </blockquote>
             <p className="mt-6 text-base font-semibold text-foreground sm:text-lg md:mt-8">
-              — {t.name}, {t.location}
+              — {story.name}, {story.location}
             </p>
           </div>
         </div>

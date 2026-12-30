@@ -1,16 +1,20 @@
 const LoadingSpinner = ({ size = "md", text = "Loading..." }) => {
   const sizeClasses = {
     sm: "h-4 w-4",
-    md: "h-8 w-8",
-    lg: "h-12 w-12",
+    md: "h-7 w-7",
+    lg: "h-10 w-10",
   }
 
   return (
-    <div className="flex flex-col items-center justify-center py-8">
+    <div className="flex flex-col items-center justify-center py-10" role="status" aria-live="polite">
+      {size !== "sm" ? (
+        <img src="/branding/tripsahayata-mark.png" alt="" className="mb-3 h-9 w-auto opacity-90" />
+      ) : null}
       <div
-        className={`animate-spin rounded-full border-2 border-muted-foreground border-t-primary ${sizeClasses[size]} mb-2`}
-      ></div>
-      <p className="text-muted-foreground text-sm">{text}</p>
+        className={`mb-2 animate-spin rounded-full border-2 border-border border-t-primary ${sizeClasses[size]}`}
+        aria-hidden
+      />
+      <p className="text-sm text-muted-foreground">{text}</p>
     </div>
   )
 }

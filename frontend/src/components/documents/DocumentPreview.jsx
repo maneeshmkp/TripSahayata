@@ -1,9 +1,18 @@
 "use client"
 
-import { X, Download, Star, Pencil, Share2 } from "lucide-react"
+import { X, Download, Star, Pencil, Share2, Trash2 } from "lucide-react"
 import { documentTypeLabel, formatDocDate } from "../../constants/documentTypes"
 
-export default function DocumentPreview({ doc, onClose, onDownload, onFavorite, onRename, saving }) {
+export default function DocumentPreview({
+  doc,
+  onClose,
+  onDownload,
+  onFavorite,
+  onRename,
+  onDelete,
+  onUnlinkTrip,
+  saving,
+}) {
   if (!doc) return null
 
   const ocr = doc.ocrFields || {}
@@ -16,7 +25,7 @@ export default function DocumentPreview({ doc, onClose, onDownload, onFavorite, 
             <h3 className="font-heading font-semibold text-lg truncate">{doc.title}</h3>
             <p className="text-xs text-muted-foreground">{documentTypeLabel(doc.documentType)}</p>
           </div>
-          <button type="button" onClick={onClose} className="p-2 rounded-lg hover:bg-muted">
+          <button type="button" onClick={onClose} className="p-2 rounded-lg hover:bg-muted" aria-label="Close document preview">
             <X className="h-5 w-5" />
           </button>
         </div>
@@ -29,6 +38,32 @@ export default function DocumentPreview({ doc, onClose, onDownload, onFavorite, 
               Preview not available — download to view
             </div>
           )}
+
+          <div className="rounded-lg border border-border bg-muted/15 px-3 py-2 text-xs text-muted-foreground space-y-1">
+            <p>
+              Source:{" "}
+              <span className="text-foreground">
+                {doc.importSource === "uploaded_file" || !doc.importSource ? "Uploaded file" : doc.importSource}
+              </span>
+            </p>
+            <p>
+              Extraction:{" "}
+              <span className="text-foreground capitalize">{doc.extractionStatus || "skipped"}</span>
+            </p>
+            <p>
+              Booking verification:{" "}
+              <span className="text-foreground">
+                {doc.bookingVerification === "provider_verified" ? "Provider verified" : "Not verified"}
+              </span>
+            </p>
+            {doc.tripId ? (
+              <p>
+                Linked trip: <span className="text-foreground">{String(doc.tripId)}</span>
+              </p>
+            ) : (
+              <p>Not linked to an itinerary</p>
+            )}
+          </div>
 
           <div className="flex flex-wrap gap-2">
             <button type="button" onClick={() => onDownload?.(doc)} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-medium">
@@ -51,6 +86,16 @@ export default function DocumentPreview({ doc, onClose, onDownload, onFavorite, 
               <Pencil className="h-4 w-4" />
               Rename
             </button>
+            {doc.tripId && onUnlinkTrip ? (
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => onUnlinkTrip(doc)}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-border text-sm"
+              >
+                Unlink from trip
+              </button>
+            ) : null}
             <button
               type="button"
               onClick={() => onDownload?.(doc)}
@@ -59,6 +104,17 @@ export default function DocumentPreview({ doc, onClose, onDownload, onFavorite, 
               <Share2 className="h-4 w-4" />
               Share link
             </button>
+            {onDelete ? (
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => onDelete(doc)}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-red-200 text-sm text-red-700 dark:border-red-900 dark:text-red-400 disabled:opacity-50"
+              >
+                <Trash2 className="h-4 w-4" />
+                Delete
+              </button>
+            ) : null}
           </div>
 
           <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
@@ -88,16 +144,31 @@ export default function DocumentPreview({ doc, onClose, onDownload, onFavorite, 
             </div>
           </dl>
 
-          {(ocr.travelerName || ocr.passportNumber || ocr.flightNumber || ocr.bookingReference) ? (
+          {(ocr.travelerName ||
+            ocr.passportNumber ||
+            ocr.flightNumber ||
+            ocr.bookingReference ||
+            ocr.airline ||
+            ocr.hotelName ||
+            ocr.origin ||
+            ocr.destination) ? (
             <div className="rounded-lg border border-border p-3 bg-muted/20">
-              <p className="text-sm font-medium mb-2">OCR extracted</p>
+              <p className="text-sm font-medium mb-2">Extracted details</p>
               <ul className="text-sm space-y-1 text-muted-foreground">
                 {ocr.travelerName ? <li>Name: {ocr.travelerName}</li> : null}
                 {ocr.passportNumber ? <li>Passport: {ocr.passportNumber}</li> : null}
                 {ocr.visaNumber ? <li>Visa: {ocr.visaNumber}</li> : null}
+                {ocr.airline ? <li>Airline: {ocr.airline}</li> : null}
                 {ocr.flightNumber ? <li>Flight: {ocr.flightNumber}</li> : null}
+                {ocr.origin || ocr.destination ? (
+                  <li>
+                    Route: {ocr.origin || "—"} → {ocr.destination || "—"}
+                  </li>
+                ) : null}
                 {ocr.bookingReference ? <li>Reference: {ocr.bookingReference}</li> : null}
                 {ocr.hotelName ? <li>Hotel: {ocr.hotelName}</li> : null}
+                {ocr.trainNumber ? <li>Train: {ocr.trainNumber}</li> : null}
+                {ocr.busOperator ? <li>Bus: {ocr.busOperator}</li> : null}
               </ul>
             </div>
           ) : null}

@@ -1,0 +1,42 @@
+{
+  "reviewOnly": true,
+  "notAnApprovedCorpus": true,
+  "verificationStatus": "pending",
+  "source": "backend/utils/seedData.js indiaItineraries entry \"Agra Heritage Escape - 2 Days\"",
+  "userProvidedContext": "No personal-visit statement is included.",
+  "excludedRecords": [
+    "The MongoDB itinerary titled Agra is not this document."
+  ],
+  "proposedDuration": "2 days, matching the title and the 2 stored day records",
+  "proposedRecord": {
+    "sourceUrl": null,
+    "sourceKey": "tripsahayata:guide:agra-heritage-escape-2-days",
+    "sourceKeyStatus": "Proposal only. Not implemented. See first-party-source-proposal.md.",
+    "title": "Agra Heritage Escape - 2 Days",
+    "destination": "Agra, India",
+    "destinationReason": "This is the seed destination. Retrieval matches it exactly. \"Agra\" alone would not match.",
+    "language": "en",
+    "licenseNote": null,
+    "licenseNoteStatus": "Unconfirmed. See permission-note.template.md. This draft does not grant permission.",
+    "verificationStatus": "pending"
+  },
+  "durationNote": "Proposed duration is 2 days. The seed numberOfNights is 2, and the Itinerary pre-validate hook would store totalDays as 3. Those fields are not the document duration.",
+  "day2Order": "Stored array order is kept: Mehtab Bagh at 5:00 PM, then Sadar Bazaar at 3:00 PM. The clock times conflict with that order. They were not reordered.",
+  "excludedFromIndexableText": {
+    "budget": { "min": 400, "max": 700, "currency": "USD" },
+    "bestTimeToVisit": "October - March",
+    "hotelRating": 4,
+    "coordinates": "Stored coordinates were not copied into text.",
+    "seedDescription": "Explore Mughal architecture with the Taj Mahal, Agra Fort, and riverside gardens.",
+    "uncheckedClaims": [
+      "Sunrise visit to the iconic marble mausoleum.",
+      "UNESCO-listed red sandstone fort and palaces.",
+      "Garden across the Yamuna with Taj Mahal views.",
+      "Marble inlay and leather goods at Sadar Bazaar."
+    ]
+  },
+  "text": "Agra Heritage Escape - 2 Days. Destination recorded in the seed: Agra, India. Proposed duration: 2 days.\n\nDay 1. Hotel: Taj View Hotel, Tajganj, Agra.\n6:00 AM, 3 hours, Taj Mahal. Taj Mahal Visit.\n10:00 AM, 2 hours, Agra Fort. Agra Fort Exploration.\n1:00 PM, 1 hour, Tajganj, Agra. Lunch at a Local Restaurant.\n\nDay 2, in stored array order. Hotel: Taj View Hotel, Tajganj, Agra.\n5:00 PM, 2 hours, Mehtab Bagh. Mehtab Bagh Sunset View.\n3:00 PM, 2 hours, Sadar Bazaar, Agra. Shopping for Handicrafts.\n\nDay 2 lists 5:00 PM before 3:00 PM. That clock conflict is unresolved. The seed does not record travel between these places.",
+  "reviewQuestions": [
+    "Confirm permission-note.template.md before any licenseNote is saved. It is still unconfirmed."
+  ]
+}

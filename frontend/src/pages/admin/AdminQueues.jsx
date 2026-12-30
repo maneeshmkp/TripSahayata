@@ -128,7 +128,7 @@ export default function AdminQueues() {
                   <td className="py-2 pr-3 tabular-nums text-amber-700">{q.failed}</td>
                   <td className="py-2 pr-3">
                     <span
-                      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] ${
+                      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs ${
                         w.running ? "bg-emerald-100 text-emerald-800" : "bg-slate-100 text-slate-500"
                       }`}
                     >
@@ -200,7 +200,7 @@ function Stat({ label, value, icon: Icon, accent }) {
     <div className="rounded-2xl border border-slate-200/80 bg-white/90 p-4 shadow-sm">
       <div className="flex items-start justify-between">
         <div>
-          <p className="text-[10px] uppercase tracking-wide text-slate-500">{label}</p>
+          <p className="text-xs text-slate-500">{label}</p>
           <p className={`mt-1 text-2xl font-semibold tabular-nums ${accent === "amber" ? "text-amber-700" : "text-slate-900"}`}>
             {value ?? 0}
           </p>

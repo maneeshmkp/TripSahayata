@@ -1,6 +1,6 @@
 import { searchGoogleFlights, searchGoogleHotels, searchGoogleMaps } from "./serpApiClient.js"
 import {
-  resolveDestinationAirport,
+  airportLabel,
   resolveDestinationAirportCandidates,
   resolveOriginAirport,
 } from "../utils/airportResolver.js"
@@ -36,13 +36,22 @@ async function resolveCoords(destination) {
   return null
 }
 
-function parsePriceHint(priceStr) {
-  const raw = String(priceStr || "")
-  if (raw.includes("$$$$")) return 120
-  if (raw.includes("$$$")) return 75
-  if (raw.includes("$$")) return 40
-  if (raw.includes("$")) return 20
-  return 35
+function priceLevelText(value) {
+  if (typeof value !== "string") return null
+  const text = value.replace(/\s+/g, " ").trim()
+  if (!text || text.length > 40) return null
+  return text
+}
+
+function placeThumbnail(place) {
+  const direct = httpsUrl(place?.thumbnail)
+  if (direct) return direct
+  const images = Array.isArray(place?.images) ? place.images : []
+  for (const image of images) {
+    const url = httpsUrl(typeof image === "string" ? image : image?.thumbnail || image?.original_image)
+    if (url) return url
+  }
+  return null
 }
 
 function defaultCheckInDate(offsetDays = 30) {
@@ -92,9 +101,10 @@ function flightOfferKey(offer) {
   )
 }
 
-function mapSingleFlightOffer(offer, index, { departure_id, arrival_id, outbound_date, adults, currency }) {
+export function mapSingleFlightOffer(offer, index, { departure_id, arrival_id, outbound_date, adults, currency }) {
   const segment = offer.flights?.[0] || {}
-  const price = Number(offer.price) || 0
+  const rawPrice = Number(offer?.price)
+  const price = Number.isFinite(rawPrice) && rawPrice > 0 ? rawPrice : null
   const avail = availabilityFromPrice(price)
 
   return {
@@ -110,13 +120,14 @@ function mapSingleFlightOffer(offer, index, { departure_id, arrival_id, outbound
     arrival: formatTime(segment.arrival_airport?.time),
     durationMinutes: offer.total_duration ?? segment.duration ?? null,
     price,
-    pricePerPassenger: adults > 0 ? Math.round((price / adults) * 100) / 100 : price,
+    pricePerPassenger: price != null && adults > 0 ? Math.round((price / adults) * 100) / 100 : null,
     passengers: adults,
     currency,
     availability: avail.status,
     availabilityLabel: avail.label,
     seatsLeft: null,
     cabin: segment.travel_class || "Economy",
+    airlineLogo: httpsUrl(segment.airline_logo) || null,
     source: "serpapi",
     bookingLink: null,
   }
@@ -131,14 +142,20 @@ function buildFlightSearchPlaceholder({
   currency,
 }) {
   const city = destinationKeyword(destination)
+  const arrivalName = airportLabel(arrival_id) || arrival_id
+  const originName = airportLabel(departure_id) || departure_id
   return {
     id: "serpapi-flight-search-fallback",
     airline: "Search on Google Flights",
     flightNumber: "",
-    origin: departure_id,
+    origin: originName,
     originCode: departure_id,
-    destination: city || arrival_id,
+    destination: arrivalName,
     destinationCode: arrival_id,
+    servedPlace: city || null,
+    airportNote: arrivalName.toLowerCase() === city.toLowerCase()
+      ? "This is a search link, not a confirmed flight."
+      : `${arrivalName} (${arrival_id}) is the airport used for ${city}. This is a search link, not a confirmed flight.`,
     date: outbound_date,
     departure: "—",
     arrival: "—",
@@ -170,12 +187,13 @@ export async function fetchSerpApiFlights({
   const departure_id = resolveOriginAirport(origin)
   const outbound_date = date || defaultCheckInDate(30)
   const adults = Math.min(9, Math.max(1, Number(passengers) || 1))
-  const arrivalCandidates = resolveDestinationAirportCandidates(destination)
+  const arrivalCandidates = resolveDestinationAirportCandidates(destination).filter((code) => code && code !== departure_id)
   const collected = []
   const seen = new Set()
 
+  if (!arrivalCandidates.length) return []
+
   for (const arrival_id of arrivalCandidates) {
-    if (arrival_id === departure_id) continue
 
     const result = await searchGoogleFlights({
       departure_id,
@@ -212,7 +230,7 @@ export async function fetchSerpApiFlights({
     return enrichFlightsWithBooking(collected)
   }
 
-  const fallbackArrival = arrivalCandidates.find((c) => c !== departure_id) || arrivalCandidates[0]
+  const fallbackArrival = arrivalCandidates[0]
   console.info(
     `[availability] No SerpAPI flights for ${departure_id}→${fallbackArrival} (${destination}); returning Google Flights search link`,
   )
@@ -274,18 +292,105 @@ function hotelStableId(property, index, searchQuery = "") {
   return `serpapi-hotel-${Math.abs(hash)}`
 }
 
+function positiveAmount(value) {
+  const amount = Number(value)
+  return Number.isFinite(amount) && amount > 0 ? amount : null
+}
+
+/**
+ * Map one Google Hotels property. `price` is a provider amount only:
+ * the nightly extracted rate when present, otherwise the stay total.
+ */
+function httpsUrl(value) {
+  const url = String(value || "")
+  return url.startsWith("https://") ? url : ""
+}
+
+function hotelImage(property) {
+  const images = Array.isArray(property?.images) ? property.images : []
+  for (const image of images) {
+    const original = httpsUrl(image?.original_image)
+    if (original) return original
+  }
+  for (const image of images) {
+    const thumbnail = httpsUrl(image?.thumbnail)
+    if (thumbnail) return thumbnail
+  }
+  return httpsUrl(property?.thumbnail) || null
+}
+
+function hotelCoordinates(property) {
+  const lat = Number(property?.gps_coordinates?.latitude)
+  const lng = Number(property?.gps_coordinates?.longitude)
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null
+  if (Math.abs(lat) > 90 || Math.abs(lng) > 180 || (lat === 0 && lng === 0)) return null
+  return { lat, lng }
+}
+
+function hotelText(value, max = 160) {
+  const text = String(value || "").replace(/\s+/g, " ").trim()
+  return text ? text.slice(0, max) : null
+}
+
+export function mapSerpApiHotelProperty(property, { index = 0, query = "", checkIn, nights = 1, currency = "INR", destination = "", name, adults = 1 } = {}) {
+  const nightCount = Math.min(14, Math.max(1, Number(nights) || 1))
+  const nightly = positiveAmount(property?.rate_per_night?.extracted_lowest)
+  const stayTotal = positiveAmount(property?.total_rate?.extracted_lowest)
+  const perNight = nightly ?? (stayTotal != null ? Math.round((stayTotal / nightCount) * 100) / 100 : 0)
+  const totalPrice = stayTotal ?? (nightly != null ? Math.round(nightly * nightCount * 100) / 100 : 0)
+  const avail = availabilityFromPrice(totalPrice)
+  const hotelName = property?.name || name || "Hotel"
+  const reviewCount = positiveAmount(property?.reviews)
+  const hotelClass = positiveAmount(property?.extracted_hotel_class)
+  const amenities = Array.isArray(property?.amenities)
+    ? property.amenities.map((item) => hotelText(item, 40)).filter(Boolean).slice(0, 6)
+    : []
+  return {
+    id: hotelStableId(property || {}, index, query),
+    name: hotelName,
+    requestedName: name || hotelName,
+    destination,
+    location: destination,
+    checkIn: checkIn || null,
+    checkOut: checkIn ? addDays(checkIn, nightCount) : null,
+    nights: nightCount,
+    guests: Math.min(8, Math.max(1, Number(adults) || 1)),
+    price: nightly ?? stayTotal,
+    priceBasis: nightly != null ? "per_night" : stayTotal != null ? "total_stay" : null,
+    pricePerNight: perNight,
+    totalPrice,
+    currency,
+    availability: avail.status,
+    availabilityLabel: avail.label,
+    roomsLeft: null,
+    rating: property?.overall_rating ? Math.round(property.overall_rating * 10) / 10 : null,
+    reviewCount: reviewCount ? Math.round(reviewCount) : null,
+    hotelClass: hotelClass ? Math.round(hotelClass) : null,
+    propertyType: hotelText(property?.type, 40),
+    description: hotelText(property?.description),
+    image: hotelImage(property),
+    coordinates: hotelCoordinates(property),
+    amenities,
+    source: "serpapi",
+    bookingLink: pickHotelBookingLink(property || {}),
+  }
+}
+
 async function fetchSerpApiHotelBatch({
   destination,
   checkIn,
   nights,
   name,
   currency,
+  adults,
+  query,
 }) {
   const checkInDate = checkIn || defaultCheckInDate(30)
   const nightCount = Math.min(14, Math.max(1, Number(nights) || 1))
+  const adultCount = Math.min(8, Math.max(1, Number(adults) || 1))
   const checkOutDate = addDays(checkInDate, nightCount)
   const city = destinationKeyword(destination)
-  const q = name ? `${name} ${city}` : `hotels in ${city}`
+  const q = String(query || "").trim() || (name ? `${name} ${city}` : `hotels in ${city}`)
 
   const result = await searchGoogleHotels({
     q,
@@ -294,40 +399,19 @@ async function fetchSerpApiHotelBatch({
     currency,
     gl: "in",
     hl: "en",
-    adults: 1,
+    adults: adultCount,
   })
 
-  return (result.properties || []).slice(0, 5).map((property, index) => {
-    const totalPrice =
-      Number(property.total_rate?.extracted_lowest) ||
-      Number(property.rate_per_night?.extracted_lowest) * nightCount ||
-      0
-    const perNight =
-      Number(property.rate_per_night?.extracted_lowest) ||
-      (nightCount > 0 ? Math.round((totalPrice / nightCount) * 100) / 100 : totalPrice)
-    const avail = availabilityFromPrice(totalPrice)
-    const hotelName = property.name || name || "Hotel"
-
-    return {
-      id: hotelStableId(property, index, q),
-      name: hotelName,
-      requestedName: name || hotelName,
-      destination: city,
-      location: city,
-      checkIn: checkInDate,
-      nights: nightCount,
-      pricePerNight: perNight,
-      totalPrice: totalPrice || perNight * nightCount,
-      currency,
-      availability: avail.status,
-      availabilityLabel: avail.label,
-      roomsLeft: null,
-      rating: property.overall_rating ? Math.round(property.overall_rating * 10) / 10 : null,
-      amenities: property.amenities?.slice(0, 3) || [],
-      source: "serpapi",
-      bookingLink: pickHotelBookingLink(property),
-    }
-  })
+  return (result.properties || []).slice(0, 5).map((property, index) => mapSerpApiHotelProperty(property, {
+    index,
+    query: q,
+    checkIn: checkInDate,
+    nights: nightCount,
+    currency,
+    destination: city,
+    name,
+    adults: adultCount,
+  }))
 }
 
 /**
@@ -340,6 +424,8 @@ export async function fetchSerpApiHotels({
   name,
   names,
   currency = "USD",
+  adults = 1,
+  query,
 }) {
   const fromList = Array.isArray(names)
     ? names
@@ -358,7 +444,7 @@ export async function fetchSerpApiHotels({
 
   if (uniqueNames.length === 0) {
     return enrichHotelsWithBooking(
-      await fetchSerpApiHotelBatch({ destination, checkIn, nights, currency }),
+      await fetchSerpApiHotelBatch({ destination, checkIn, nights, currency, adults, query }),
     )
   }
 
@@ -372,6 +458,7 @@ export async function fetchSerpApiHotels({
       nights,
       name: hotelName,
       currency,
+      adults,
     })
 
     const best = pickBestHotelMatch(batch, hotelName)
@@ -443,15 +530,17 @@ export async function fetchSerpApiActivities({ destination, names, day, currency
   return items.slice(0, 8).map((place, index) => {
     const title = place.title || place.name || "Activity"
     const rating = Number(place.rating)
-    const price = parsePriceHint(place.price)
+    const safeRating = Number.isFinite(rating) && rating >= 1 && rating <= 5 ? rating : null
     const openState = String(place.open_state || place.hours || "")
+    const thumbnail = placeThumbnail(place)
 
     return {
       id: place.place_id || place.data_id || `serpapi-activity-${index}`,
       name: title,
       destination: city,
       day: day != null ? Number(day) : null,
-      price,
+      price: null,
+      priceLevel: priceLevelText(place.price),
       currency,
       availability: /open|24 hours/i.test(openState) ? "available" : "limited",
       availabilityLabel: /open|24 hours/i.test(openState) ? "Available" : "Check hours",
@@ -459,7 +548,8 @@ export async function fetchSerpApiActivities({ destination, names, day, currency
       nextSlot: openState || null,
       instantConfirmation: false,
       description: place.description || place.address || "",
-      rating: Number.isFinite(rating) ? rating : null,
+      rating: safeRating,
+      thumbnail,
       bookingLink: place.link || place.website || null,
       source: "serpapi",
     }

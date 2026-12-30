@@ -56,6 +56,37 @@ const bookingSchema = new mongoose.Schema(
     attachments: { type: [attachmentSchema], default: [] },
     expenseId: { type: mongoose.Schema.Types.ObjectId, ref: "TripExpense" },
     clientRequestId: { type: String, trim: true, sparse: true },
+    /**
+     * manual: user recorded a reservation they already made.
+     * internal_record: TravelPlan stored a plan-to-book record and did not reserve anything.
+     * provider_continuation: user may continue on an allowlisted provider URL. Still not a reservation.
+     */
+    recordKind: {
+      type: String,
+      enum: ["manual", "internal_record", "provider_continuation", "provider_record"],
+      default: "manual",
+    },
+    /** Adapter id. Empty for manual records. */
+    providerKey: { type: String, trim: true, default: "" },
+    /** Provider-confirmed booking id. Together with providerKey this is the idempotency key. */
+    providerBookingId: { type: String, trim: true, default: "" },
+    transportNumber: { type: String, trim: true, default: "" },
+    coach: { type: String, trim: true, default: "" },
+    /** Snapshot from the planned item. Never overwritten by a later confirmed price. */
+    plannedCost: { type: Number, min: 0 },
+    /** Price recorded after the user has a real booking figure. Absent until then. */
+    actualBookingCost: { type: Number, min: 0 },
+    providerUrl: { type: String, trim: true, default: "" },
+    planLink: {
+      kind: { type: String, enum: ["hotel", "activity", "restaurant", "flight"] },
+      dayNumber: { type: Number, min: 1 },
+      dayId: { type: mongoose.Schema.Types.ObjectId },
+      activityId: { type: mongoose.Schema.Types.ObjectId },
+      transferId: { type: mongoose.Schema.Types.ObjectId },
+      source: { type: String, trim: true, maxlength: 40 },
+      sourceId: { type: String, trim: true, maxlength: 120 },
+      itemKey: { type: String, trim: true, maxlength: 160 },
+    },
   },
   { timestamps: true },
 )
@@ -74,6 +105,14 @@ bookingSchema.index({ userId: 1, tripId: 1, status: 1 })
 bookingSchema.index(
   { userId: 1, clientRequestId: 1 },
   { unique: true, partialFilterExpression: { clientRequestId: { $type: "string" } } },
+)
+bookingSchema.index(
+  { userId: 1, tripId: 1, "planLink.itemKey": 1 },
+  { unique: true, partialFilterExpression: { "planLink.itemKey": { $type: "string" } } },
+)
+bookingSchema.index(
+  { providerKey: 1, providerBookingId: 1 },
+  { unique: true, partialFilterExpression: { providerBookingId: { $gt: "" } } },
 )
 
 bookingSchema.plugin(tenantScopePlugin)

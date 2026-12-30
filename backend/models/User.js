@@ -20,9 +20,44 @@ const userSchema = new mongoose.Schema(
     },
     password: {
       type: String,
-      required: [true, "Please provide a password"],
+      /** Required for email/password accounts; optional when Google-only. */
+      required: [
+        function requiredPassword() {
+          return !this.googleId
+        },
+        "Please provide a password",
+      ],
       minlength: 6,
       select: false,
+    },
+    /** Google subject ID (`sub`) — unique when set */
+    googleId: {
+      type: String,
+      sparse: true,
+      unique: true,
+      index: true,
+      trim: true,
+    },
+    /** How this account can authenticate: local and/or google */
+    authProviders: {
+      type: [{ type: String, enum: ["local", "google"] }],
+      default: ["local"],
+    },
+    emailVerified: {
+      type: Boolean,
+      default: false,
+    },
+    avatarUrl: {
+      type: String,
+      default: null,
+      trim: true,
+      maxlength: 2048,
+    },
+    /** Private S3 object key for an uploaded avatar. Never returned to the browser. */
+    avatarKey: {
+      type: String,
+      default: null,
+      maxlength: 512,
     },
     /**
      * Enterprise RBAC role (platform-level).
@@ -78,6 +113,37 @@ const userSchema = new mongoose.Schema(
       ],
       default: [],
     },
+    /** One free Premium trial per account (application-controlled, not Razorpay). */
+    premiumTrialConsumed: {
+      type: Boolean,
+      default: false,
+      index: true,
+    },
+    premiumTrialConsumedAt: {
+      type: Date,
+      default: null,
+    },
+    /**
+     * Display preferences. Region, language, and currency are independent.
+     * A region suggests language or currency only until the traveler chooses that field.
+     */
+    preferences: {
+      region: { type: String, trim: true, uppercase: true, maxlength: 8, default: "IN" },
+      language: { type: String, trim: true, lowercase: true, maxlength: 8, default: "en" },
+      currency: { type: String, trim: true, uppercase: true, maxlength: 8, default: "INR" },
+      currencyChosen: { type: Boolean, default: false },
+      languageChosen: { type: Boolean, default: false },
+      recentRegions: { type: [String], default: [] },
+    },
+    /** Optional personalization. Empty until the traveler saves it. */
+    travelProfile: {
+      location: { type: String, trim: true, maxlength: 80, default: "" },
+      travelStyle: { type: String, trim: true, maxlength: 40, default: "" },
+      budgetPreference: { type: String, trim: true, maxlength: 40, default: "" },
+      pace: { type: String, trim: true, maxlength: 40, default: "" },
+      companions: { type: String, trim: true, maxlength: 40, default: "" },
+      interests: { type: [String], default: [] },
+    },
     createdAt: {
       type: Date,
       default: Date.now,
@@ -87,7 +153,7 @@ const userSchema = new mongoose.Schema(
 )
 
 userSchema.pre("save", async function (next) {
-  if (!this.isModified("password")) {
+  if (!this.isModified("password") || !this.password) {
     return next()
   }
 
@@ -101,6 +167,7 @@ userSchema.pre("save", async function (next) {
 })
 
 userSchema.methods.matchPassword = async function (enteredPassword) {
+  if (!this.password) return false
   return await bcrypt.compare(enteredPassword, this.password)
 }
 

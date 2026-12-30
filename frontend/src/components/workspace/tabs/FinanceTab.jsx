@@ -1,12 +1,16 @@
 "use client"
+import { useFx } from "../../../context/FxContext"
+import { useI18n } from "../../../context/I18nContext"
 
 import { Sparkles } from "lucide-react"
 import ExpenseTracker from "../../expenses/ExpenseTracker"
 import BudgetTripPanel from "../../budget/BudgetTripPanel"
 import CollapsibleSection from "../CollapsibleSection"
-import { formatMoney, DEFAULT_CURRENCY } from "../../../utils/budgetCalculations"
+import { DEFAULT_CURRENCY } from "../../../utils/budgetCalculations"
 
 export default function FinanceTab({ ctx }) {
+  const { formatDisplay } = useFx()
+  const { t } = useI18n()
   const { itinerary, refreshItinerary } = ctx
   const currency = itinerary.budget?.currency || itinerary.budgetInsight?.currency || DEFAULT_CURRENCY
   const budget = itinerary.budget || {}
@@ -15,18 +19,18 @@ export default function FinanceTab({ ctx }) {
     <div className="space-y-6" id="finance">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="font-heading font-semibold text-xl">Finance</h2>
-          <p className="text-sm text-muted-foreground">Track expenses, optimize the budget and export reports.</p>
+          <h2 className="tp-h2">{t("workspace.finance")}</h2>
+          <p className="mt-1 text-[0.9375rem] text-muted-foreground">{t("workspace.financeLead")}</p>
         </div>
         {budget.max != null && budget.max !== "" ? (
           <div className="text-right">
-            <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Planned budget</p>
-            <p className="text-lg font-bold">{formatMoney(budget.max, budget.currency || currency)}</p>
+            <p className="text-xs text-muted-foreground">{t("workspace.plannedBudget")}</p>
+            <p className="text-lg font-bold">{formatDisplay(budget.max, budget.currency || currency).label}</p>
           </div>
         ) : null}
       </div>
 
-      <div id="expenses" className="bg-card border border-border/60 rounded-xl p-4 sm:p-5 shadow-sm">
+      <div id="expenses" className="tp-card p-4 sm:p-5">
         <ExpenseTracker
           itineraryId={itinerary._id}
           defaultCurrency={currency}

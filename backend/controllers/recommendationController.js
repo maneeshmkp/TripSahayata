@@ -1,12 +1,27 @@
 import Itinerary from "../models/Itinerary.js"
 import { mergeBudgetIntoResponse } from "../utils/budgetCalculations.js"
-import { getTripCoverImage, urlStem } from "../services/tripImageService.js"
+import { coverForDisplay } from "../services/destinationImageTrust.js"
 import {
   buildContentPreferences,
   getAdvancedRecommendations,
 } from "../services/recommendationEngine.js"
 import { getNearbyPlaces, listNearbyCategories } from "../services/nearbyPlacesService.js"
 import { geolocateClientIp } from "../utils/ipGeolocation.js"
+
+function presentItinerary(doc) {
+  const data = mergeBudgetIntoResponse(doc)
+  if (!data) return data
+  data.coverImage = coverForDisplay(
+    {
+      destination: data.destination,
+      title: data.title,
+      highlights: data.highlights,
+      tags: data.tags,
+    },
+    data.coverImage,
+  )
+  return data
+}
 
 // @desc    Get recommended itineraries
 // @route   GET /api/recommendations
@@ -66,14 +81,14 @@ export const getRecommendations = async (req, res, next) => {
         success: true,
         count: fallbackRecommendations.length,
         message: "No exact matches found. Here are popular destinations:",
-        data: fallbackRecommendations.map((doc) => mergeBudgetIntoResponse(doc)),
+        data: fallbackRecommendations.map((doc) => presentItinerary(doc)),
       })
     }
 
     res.status(200).json({
       success: true,
       count: recommendations.length,
-      data: recommendations.map((doc) => mergeBudgetIntoResponse(doc)),
+      data: recommendations.map((doc) => presentItinerary(doc)),
     })
   } catch (error) {
     next(error)
@@ -136,7 +151,7 @@ export const getAdvancedRecommendationsHandler = async (req, res, next) => {
         const doc = byId.get(String(r.itinerary._id))
         if (!doc) return null
         return {
-          ...mergeBudgetIntoResponse(doc),
+          ...presentItinerary(doc),
           recommendationScore: r.scores.combined,
           scoreBreakdown: r.scores,
         }
@@ -158,17 +173,21 @@ export const getAdvancedRecommendationsHandler = async (req, res, next) => {
 // @desc    Get destination highlights
 // @route   GET /api/recommendations/destinations
 // @access  Public
+let destinationCatalog = null
+let destinationCatalogAt = 0
+const DESTINATION_CATALOG_TTL_MS = 60_000
+
 export const getDestinations = async (req, res, next) => {
   try {
+    if (destinationCatalog && Date.now() - destinationCatalogAt < DESTINATION_CATALOG_TTL_MS) {
+      return res.status(200).json({
+        success: true,
+        count: destinationCatalog.length,
+        data: destinationCatalog,
+      })
+    }
+
     const destinations = await Itinerary.aggregate([
-      {
-        $addFields: {
-          hasCover: {
-            $cond: [{ $gt: [{ $strLenCP: { $ifNull: ["$coverImage.url", ""] } }, 0] }, 1, 0],
-          },
-        },
-      },
-      { $sort: { hasCover: -1, isRecommended: -1, createdAt: -1 } },
       {
         $group: {
           _id: "$destination",
@@ -197,41 +216,20 @@ export const getDestinations = async (req, res, next) => {
       title: dest.title || dest._id,
     }))
 
-    const usedStems = new Set()
     for (const dest of processedDestinations) {
-      let stem = dest.coverImage?.url ? urlStem(dest.coverImage.url) : ""
-
-      if (!dest.coverImage?.url) {
-        const sample = await Itinerary.findOne({
-          destination: dest.destination,
-          "coverImage.url": { $exists: true, $nin: [null, ""] },
-        })
-          .sort({ isRecommended: -1, createdAt: -1 })
-          .select("coverImage")
-          .lean()
-
-        dest.coverImage = sample?.coverImage || null
-        stem = dest.coverImage?.url ? urlStem(dest.coverImage.url) : ""
-      }
-
-      if (stem && !usedStems.has(stem)) {
-        usedStems.add(stem)
-        continue
-      }
-
-      dest.coverImage = await getTripCoverImage(
+      dest.coverImage = coverForDisplay(
         {
           destination: dest.destination,
           title: dest.title,
-          tags: dest.tags,
           highlights: dest.highlights,
+          tags: dest.tags,
         },
-        { excludeStems: usedStems },
+        dest.coverImage,
       )
-
-      const finalStem = dest.coverImage?.url ? urlStem(dest.coverImage.url) : ""
-      if (finalStem) usedStems.add(finalStem)
     }
+
+    destinationCatalog = processedDestinations
+    destinationCatalogAt = Date.now()
 
     res.status(200).json({
       success: true,
@@ -361,7 +359,7 @@ export const getSimilarItineraries = async (req, res, next) => {
     res.status(200).json({
       success: true,
       count: similar.length,
-      data: similar.map((doc) => mergeBudgetIntoResponse(doc)),
+      data: similar.map((doc) => presentItinerary(doc)),
     })
   } catch (error) {
     next(error)

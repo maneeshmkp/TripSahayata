@@ -1,8 +1,9 @@
 "use client"
+import { useFx } from "../../context/FxContext"
 
 import { Loader2, Wallet, Trash2 } from "lucide-react"
+import { Link } from "react-router-dom"
 import { bookingTypeMeta, formatBookingDate } from "../../constants/bookingTypes"
-import { formatMoney } from "../../utils/budgetCalculations"
 import BookingUpload from "./BookingUpload"
 
 function Row({ label, value }) {
@@ -16,6 +17,7 @@ function Row({ label, value }) {
 }
 
 export default function BookingDetails({ booking, loading, onConvertExpense, onDelete, converting }) {
+  const { formatDisplay } = useFx()
   if (loading) {
     return (
       <div className="flex justify-center py-12">
@@ -37,7 +39,12 @@ export default function BookingDetails({ booking, loading, onConvertExpense, onD
 
       <dl className="rounded-xl border border-border bg-card p-4">
         <Row label="Provider" value={booking.provider} />
-        <Row label="Reference" value={booking.bookingReference} />
+        <Row label="Flight" value={booking.bookingType === "flight" ? booking.flightNumber : null} />
+        <Row label="Service" value={booking.bookingType === "bus" || booking.bookingType === "train" ? booking.transportNumber : null} />
+        <Row label="Route" value={booking.originCode && booking.destinationCode ? `${booking.originCode} → ${booking.destinationCode}` : null} />
+        <Row label="Coach" value={booking.bookingType === "train" ? booking.coach : null} />
+        <Row label="Planned cost" value={booking.plannedCost > 0 ? formatDisplay(booking.plannedCost, booking.currency).label : null} />
+        <Row label="Booked cost" value={booking.actualBookingCost > 0 ? formatDisplay(booking.actualBookingCost, booking.currency).label : null} />
         <Row label="Confirmation" value={booking.confirmationNumber} />
         <Row label="Travelers" value={booking.travelerNames?.join(", ")} />
         <Row label="Seat" value={booking.seatNumber} />
@@ -51,7 +58,7 @@ export default function BookingDetails({ booking, loading, onConvertExpense, onD
         <Row label="Phone" value={booking.phone} />
         <Row label="Email" value={booking.email} />
         <Row label="Website" value={booking.website} />
-        <Row label="Price" value={booking.price > 0 ? formatMoney(booking.price, booking.currency) : null} />
+        <Row label="Price" value={booking.price > 0 ? formatDisplay(booking.price, booking.currency).label : null} />
         <Row label="Payment" value={booking.paymentStatus} />
         <Row label="Notes" value={booking.notes} />
       </dl>
@@ -64,6 +71,11 @@ export default function BookingDetails({ booking, loading, onConvertExpense, onD
       ) : null}
 
       <div className="flex flex-wrap gap-2">
+        {booking.tripId ? (
+          <Link to={`/itineraries/${booking.tripId}`} className="inline-flex min-h-11 items-center text-sm font-semibold text-primary">
+            View trip
+          </Link>
+        ) : null}
         {!booking.expenseId && booking.price > 0 ? (
           <button
             type="button"

@@ -196,7 +196,9 @@ async function checkS3() {
 async function checkAi() {
   const gemini = Boolean(process.env.GEMINI_API_KEY)
   const openai = Boolean(process.env.OPENAI_API_KEY)
-  const configured = gemini || openai
+  const grok = Boolean(process.env.XAI_API_KEY)
+  const configured = gemini || openai || grok
+  const names = [gemini && "Gemini", openai && "OpenAI", grok && "Grok"].filter(Boolean)
   if (!configured) {
     return {
       name: "AI Provider",
@@ -204,7 +206,7 @@ async function checkAi() {
       configured: false,
       status: "not_configured",
       color: "yellow",
-      detail: "No GEMINI_API_KEY or OPENAI_API_KEY",
+      detail: "No GEMINI_API_KEY, OPENAI_API_KEY, or XAI_API_KEY",
     }
   }
   return {
@@ -213,8 +215,8 @@ async function checkAi() {
     configured: true,
     status: "healthy",
     color: "green",
-    detail: gemini ? "Gemini configured" : "OpenAI configured",
-    providers: { gemini, openai },
+    detail: `${names.join(", ")} configured. A configured key is not a quota check.`,
+    providers: { gemini, openai, grok },
   }
 }
 

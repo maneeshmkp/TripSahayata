@@ -2,9 +2,10 @@
 
 import { useState } from "react"
 import { Calculator } from "lucide-react"
-import { formatMoney } from "../../utils/budgetCalculations"
+import { useFx } from "../../context/FxContext"
 
 export default function WhatIfSimulator({ currency, onSimulate, simulation, saving }) {
+  const { formatDisplay } = useFx()
   const [transportMode, setTransportMode] = useState("current")
   const [hotelPrice, setHotelPrice] = useState("")
   const [flightPrice, setFlightPrice] = useState("")
@@ -89,11 +90,11 @@ export default function WhatIfSimulator({ currency, onSimulate, simulation, savi
       {simulation ? (
         <div className="rounded-md bg-muted/50 p-3 text-sm space-y-1">
           <p>
-            Simulated total: <strong>{formatMoney(simulation.simulatedBudget, currency)}</strong>
+            Simulated total: <strong>{formatDisplay(simulation.simulatedBudget, currency).label}</strong>
           </p>
           <p className="text-emerald-600">
-            Savings: {formatMoney(simulation.savings, currency)}
-            {simulation.delta !== 0 ? ` (${simulation.delta > 0 ? "+" : ""}${formatMoney(simulation.delta, currency)} vs plan)` : ""}
+            Savings: {formatDisplay(simulation.savings, currency).label}
+            {simulation.delta !== 0 ? ` (${simulation.delta > 0 ? "+" : ""}${formatDisplay(simulation.delta, currency).label} vs plan)` : ""}
           </p>
         </div>
       ) : null}

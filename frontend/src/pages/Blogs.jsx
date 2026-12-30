@@ -58,7 +58,7 @@ export default function Blogs() {
           </div>
           <h1 className="font-heading font-bold text-3xl md:text-4xl text-foreground mb-3">Travel Blog</h1>
           <p className="text-muted-foreground text-lg">
-            Destination guides, budget tips, and itinerary inspiration from the TravelPlan team.
+            Destination guides, budget tips, and itinerary inspiration from the Tripसहायता team.
           </p>
         </header>
 

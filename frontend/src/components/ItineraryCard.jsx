@@ -1,9 +1,11 @@
 import { Calendar, MapPin, Clock, Tag, Eye } from "lucide-react"
 import { Link } from "react-router-dom"
 import DestinationHeroImage from "./DestinationHeroImage"
-import { formatMoney, DEFAULT_CURRENCY } from "../utils/budgetCalculations"
+import { DEFAULT_CURRENCY } from "../utils/budgetCalculations"
+import { useFx } from "../context/FxContext"
 
 const ItineraryCard = ({ itinerary }) => {
+  const { formatDisplay } = useFx()
   const {
     _id,
     title,
@@ -33,7 +35,7 @@ const ItineraryCard = ({ itinerary }) => {
   }
 
   return (
-    <div className="card-hover bg-card border border-border rounded-xl shadow-sm overflow-hidden group">
+    <div className="tp-card tp-card-interactive group flex flex-col overflow-hidden">
       <DestinationHeroImage
         itinerary={itinerary}
         destination={destination}
@@ -41,40 +43,39 @@ const ItineraryCard = ({ itinerary }) => {
         tags={tags}
         coverImage={coverImage}
         heightClass="h-48"
-        roundedClass="rounded-t-xl"
+        roundedClass="rounded-none"
         badge={
-          <span className="absolute top-3 right-3 bg-primary text-primary-foreground text-xs px-3 py-1 rounded-full font-semibold shadow-md">
+          <span className="absolute right-3 top-3 rounded-full bg-card/95 px-3 py-1 text-xs font-semibold text-foreground shadow-sm">
             {numberOfNights} nights
           </span>
         }
       />
 
       {/* Content */}
-      <div className="p-6 md:p-7">
-        {/* Title and Location */}
-        <div className="mb-4">
-          <h3 className="font-heading font-semibold text-lg md:text-xl text-card-foreground mb-2 line-clamp-2">{title}</h3>
-          <div className="flex items-center text-muted-foreground text-sm font-medium">
-            <MapPin className="h-4 w-4 mr-1.5 text-primary flex-shrink-0" />
-            <span>{destination}</span>
+      <div className="flex flex-1 flex-col p-5">
+        <div className="mb-3">
+          <h3 className="mb-1.5 line-clamp-2 text-lg font-semibold leading-snug text-foreground">{title}</h3>
+          <div className="flex items-center text-[0.9375rem] text-muted-foreground">
+            <MapPin className="mr-1.5 h-4 w-4 flex-shrink-0" aria-hidden />
+            <span className="truncate">{destination}</span>
           </div>
         </div>
 
         {/* Description */}
-        {description && <p className="text-muted-foreground text-sm mb-4 line-clamp-3 leading-relaxed">{description}</p>}
+        {description && <p className="mb-4 line-clamp-3 text-[0.9375rem] leading-relaxed text-muted-foreground">{description}</p>}
 
         {/* Highlights */}
         {highlights.length > 0 && (
           <div className="mb-5">
-            <h4 className="text-xs font-semibold text-card-foreground mb-2 uppercase tracking-wide">Highlights:</h4>
-            <ul className="text-xs text-muted-foreground space-y-1.5">
+            <h4 className="mb-2 text-sm font-semibold text-foreground">Highlights</h4>
+            <ul className="space-y-1.5 text-sm text-muted-foreground">
               {highlights.slice(0, 3).map((highlight, index) => (
                 <li key={index} className="flex items-start">
                   <span className="w-1.5 h-1.5 bg-primary rounded-full mt-1.5 mr-2 flex-shrink-0"></span>
                   <span>{highlight}</span>
                 </li>
               ))}
-              {highlights.length > 3 && <li className="text-primary text-xs font-medium">+{highlights.length - 3} more</li>}
+              {highlights.length > 3 && <li className="text-sm font-medium text-primary">+{highlights.length - 3} more</li>}
             </ul>
           </div>
         )}
@@ -96,31 +97,31 @@ const ItineraryCard = ({ itinerary }) => {
         )}
 
         {/* Meta Information */}
-        <div className="flex flex-wrap items-center gap-4 text-xs font-medium text-muted-foreground mb-5 pb-5 border-b border-border">
+        <div className="mb-4 mt-auto flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border pb-4 text-sm text-muted-foreground">
           <div className="flex items-center gap-1.5">
-            <Calendar className="h-4 w-4 text-primary flex-shrink-0" />
+            <Calendar className="h-4 w-4 flex-shrink-0" aria-hidden />
             <span>{totalDays} days</span>
           </div>
           {budget && (budget.min || budget.max) && (
             <div className="flex items-center gap-1.5">
-              <span className="text-primary font-semibold">{formatMoney(budget.min || 0, budget.currency || DEFAULT_CURRENCY)}</span>
+              <span className="font-semibold text-foreground">{formatDisplay(budget.min || 0, budget.currency || DEFAULT_CURRENCY).label}</span>
               <span className="text-muted-foreground">–</span>
-              <span className="text-primary font-semibold">
+              <span className="font-semibold text-foreground">
                 {budget.max != null && budget.max !== ""
-                  ? formatMoney(budget.max, budget.currency || DEFAULT_CURRENCY)
+                  ? formatDisplay(budget.max, budget.currency || DEFAULT_CURRENCY).label
                   : "—"}
               </span>
             </div>
           )}
           {estActivities > 0 && (
             <div className="flex items-center gap-1.5 w-full sm:w-auto">
-              <span className="text-muted-foreground">Est. activities:</span>
-              <span className="text-primary font-semibold">{formatMoney(estActivities, estCurrency)}</span>
+              <span className="text-muted-foreground">Activities est.</span>
+              <span className="font-semibold text-foreground">{formatDisplay(estActivities, estCurrency).label}</span>
             </div>
           )}
           {bestTimeToVisit && (
             <div className="flex items-center gap-1.5">
-              <Clock className="h-4 w-4 text-primary flex-shrink-0" />
+              <Clock className="h-4 w-4 flex-shrink-0" aria-hidden />
               <span>{bestTimeToVisit}</span>
             </div>
           )}
@@ -129,14 +130,14 @@ const ItineraryCard = ({ itinerary }) => {
         {/* Action Button */}
         <Link
           to={`/itineraries/${_id}`}
-          className="w-full button-primary justify-center shadow-sm hover:shadow-md mb-3"
+          className="button-primary mb-3 w-full justify-center"
         >
           <Eye className="h-4 w-4" />
           <span>View Details</span>
         </Link>
 
         {/* Created Date */}
-        <div className="text-xs text-muted-foreground text-center">Created {formatDate(createdAt)}</div>
+        <div className="text-center text-[0.8125rem] text-muted-foreground">Created {formatDate(createdAt)}</div>
       </div>
     </div>
   )

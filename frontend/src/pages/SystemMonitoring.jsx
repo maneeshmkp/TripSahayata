@@ -80,7 +80,7 @@ function ServiceCard({ service }) {
       <p className="mt-2 text-xs font-medium uppercase tracking-wide opacity-80">{service.status}</p>
       <p className="mt-1 text-xs opacity-90 line-clamp-2">{service.detail}</p>
       {isRedis && service.configured && service.status !== "not_configured" ? (
-        <dl className="mt-3 grid grid-cols-2 gap-x-2 gap-y-1 text-[10px] tabular-nums opacity-90">
+        <dl className="mt-3 grid grid-cols-2 gap-x-2 gap-y-1 text-xs tabular-nums opacity-90">
           <div>
             <dt className="opacity-70">Memory</dt>
             <dd>{service.memoryUsage || "—"}</dd>
@@ -508,7 +508,7 @@ export default function SystemMonitoring() {
                         <span className="font-medium">{r.code}</span>
                         <span className="tabular-nums text-muted-foreground">×{r.count}</span>
                       </div>
-                      <p className="truncate font-mono text-[11px] text-muted-foreground">{r.path}</p>
+                      <p className="truncate font-mono text-xs text-muted-foreground">{r.path}</p>
                     </li>
                   ))
                 )}

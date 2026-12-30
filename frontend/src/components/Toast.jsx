@@ -25,23 +25,29 @@ const Toast = ({ type = "success", message, onClose, duration = 5000 }) => {
     error: AlertCircle,
   }
 
-  const colors = {
-    success: "bg-primary text-primary-foreground",
-    error: "bg-destructive text-destructive-foreground",
+  const tones = {
+    success: "border-success/30 [&_svg.toast-icon]:text-success",
+    error: "border-destructive/30 [&_svg.toast-icon]:text-destructive",
   }
 
-  const Icon = icons[type]
+  const Icon = icons[type] || CheckCircle
 
   return (
     <div
-      className={`fixed top-4 right-4 z-50 flex items-center gap-3 px-4 py-3 rounded-lg shadow-lg transition-all duration-300 ${
-        colors[type]
-      } ${isVisible ? "translate-x-0 opacity-100" : "translate-x-full opacity-0"}`}
+      role={type === "error" ? "alert" : "status"}
+      className={`fixed right-4 top-20 z-[60] flex max-w-[calc(100vw-2rem)] items-start gap-3 rounded-xl border bg-card px-4 py-3 text-foreground shadow-lg transition-all duration-300 sm:max-w-md ${
+        tones[type] || tones.success
+      } ${isVisible ? "translate-x-0 opacity-100" : "translate-x-4 opacity-0"}`}
     >
-      <Icon className="h-5 w-5 flex-shrink-0" />
-      <span className="font-medium max-w-md text-left text-sm leading-snug break-words">{message}</span>
-      <button onClick={handleClose} className="ml-2 hover:opacity-80 transition-opacity">
-        <X className="h-4 w-4" />
+      <Icon className="toast-icon mt-0.5 h-5 w-5 flex-shrink-0" aria-hidden />
+      <span className="min-w-0 flex-1 break-words text-left text-sm font-medium leading-snug">{message}</span>
+      <button
+        type="button"
+        onClick={handleClose}
+        aria-label="Dismiss notification"
+        className="-my-2 -mr-2 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
+      >
+        <X className="h-4 w-4" aria-hidden />
       </button>
     </div>
   )

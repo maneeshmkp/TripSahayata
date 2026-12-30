@@ -38,9 +38,9 @@ export function LatencyChart({ series = [] }) {
           <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
           <XAxis dataKey="label" tick={{ fontSize: 10 }} interval="preserveStartEnd" minTickGap={28} />
           <YAxis tick={{ fontSize: 10 }} width={36} unit="ms" />
-          <Tooltip contentStyle={{ borderRadius: 8, border: "1px solid var(--border)", fontSize: 12 }} />
+          <Tooltip contentStyle={{ borderRadius: 8, border: "1px solid hsl(var(--border))", fontSize: 12 }} />
           <Legend wrapperStyle={{ fontSize: 11 }} />
-          <Line type="monotone" dataKey="avg" name="Avg" stroke="var(--primary)" strokeWidth={2} dot={false} />
+          <Line type="monotone" dataKey="avg" name="Avg" stroke="hsl(var(--primary))" strokeWidth={2} dot={false} />
           <Line type="monotone" dataKey="p95" name="P95" stroke="#d97706" strokeWidth={1.5} dot={false} />
           <Line type="monotone" dataKey="p99" name="P99" stroke="#dc2626" strokeWidth={1.5} dot={false} />
         </LineChart>
@@ -62,22 +62,22 @@ export function MemoryCpuChart({ series = [] }) {
         <AreaChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
           <defs>
             <linearGradient id="heapFill" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="var(--primary)" stopOpacity={0.35} />
-              <stop offset="100%" stopColor="var(--primary)" stopOpacity={0.02} />
+              <stop offset="0%" stopColor="hsl(var(--primary))" stopOpacity={0.35} />
+              <stop offset="100%" stopColor="hsl(var(--primary))" stopOpacity={0.02} />
             </linearGradient>
           </defs>
           <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
           <XAxis dataKey="label" tick={{ fontSize: 10 }} interval="preserveStartEnd" minTickGap={28} />
           <YAxis yAxisId="mem" tick={{ fontSize: 10 }} width={36} />
           <YAxis yAxisId="cpu" orientation="right" tick={{ fontSize: 10 }} width={36} domain={[0, 100]} />
-          <Tooltip contentStyle={{ borderRadius: 8, border: "1px solid var(--border)", fontSize: 12 }} />
+          <Tooltip contentStyle={{ borderRadius: 8, border: "1px solid hsl(var(--border))", fontSize: 12 }} />
           <Legend wrapperStyle={{ fontSize: 11 }} />
           <Area
             yAxisId="mem"
             type="monotone"
             dataKey="heap"
             name="Heap MB"
-            stroke="var(--primary)"
+            stroke="hsl(var(--primary))"
             fill="url(#heapFill)"
             strokeWidth={2}
           />
@@ -99,7 +99,7 @@ export function RedisHitChart({ series = [] }) {
           <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
           <XAxis dataKey="label" tick={{ fontSize: 10 }} interval="preserveStartEnd" minTickGap={28} />
           <YAxis domain={[0, 100]} tick={{ fontSize: 10 }} width={36} unit="%" />
-          <Tooltip contentStyle={{ borderRadius: 8, border: "1px solid var(--border)", fontSize: 12 }} />
+          <Tooltip contentStyle={{ borderRadius: 8, border: "1px solid hsl(var(--border))", fontSize: 12 }} />
           <Area type="monotone" dataKey="hitRatio" name="Hit %" stroke="#059669" fill="#05966933" strokeWidth={2} />
         </AreaChart>
       </ResponsiveContainer>
@@ -117,7 +117,7 @@ export function MongoQueryChart({ series = [] }) {
           <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
           <XAxis dataKey="label" tick={{ fontSize: 10 }} interval="preserveStartEnd" minTickGap={28} />
           <YAxis tick={{ fontSize: 10 }} width={36} unit="ms" />
-          <Tooltip contentStyle={{ borderRadius: 8, border: "1px solid var(--border)", fontSize: 12 }} />
+          <Tooltip contentStyle={{ borderRadius: 8, border: "1px solid hsl(var(--border))", fontSize: 12 }} />
           <Legend wrapperStyle={{ fontSize: 11 }} />
           <Line type="monotone" dataKey="avgMs" name="Avg query ms" stroke="#7c3aed" strokeWidth={2} dot={false} />
         </LineChart>

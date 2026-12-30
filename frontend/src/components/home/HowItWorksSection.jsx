@@ -6,7 +6,7 @@ import { AtSign, Mic, Plus, Send, Smile } from "lucide-react"
 import { useAuth } from "../../context/AuthContext"
 import { useAskAi } from "../../context/AskAiContext"
 
-const EMOJIS = ["😊", "🏖️", "🏔️", "🗺️", "✈️", "🏨", "🍜", "📸", "🎒", "🌴", "🚗", "⛩️"]
+const EMOJIS = ["ðŸ˜Š", "ðŸ–ï¸", "ðŸ”ï¸", "ðŸ—ºï¸", "âœˆï¸", "ðŸ¨", "ðŸœ", "ðŸ“¸", "ðŸŽ’", "ðŸŒ´", "ðŸš—", "â›©ï¸"]
 
 const QUICK_PROMPTS = [
   "Plan a 5-day beach trip",
@@ -64,15 +64,15 @@ const COLLAGE_PHOTOS = [
 ]
 
 const CATEGORY_TAGS = [
-  { label: "Spa / Wellness", emoji: "🧘", className: "top-[14%] left-[22%]" },
-  { label: "Beach", emoji: "🏖️", className: "top-[8%] right-[4%]" },
-  { label: "Theater", emoji: "🎭", className: "top-[34%] right-[24%]" },
-  { label: "Resorts", emoji: "🏘️", className: "top-[28%] left-[6%]" },
-  { label: "Wildlife", emoji: "🦅", className: "bottom-[52%] left-[28%]" },
-  { label: "Historical Tours", emoji: "🏛️", className: "bottom-[48%] right-[0%]" },
-  { label: "Cycling", emoji: "🚴", className: "bottom-[28%] left-[2%]" },
-  { label: "Fine Dining", emoji: "🍽️", className: "bottom-[22%] right-[32%]" },
-  { label: "Water Sports", emoji: "🛶", className: "bottom-[8%] left-[34%]" },
+  { label: "Spa / Wellness", emoji: "ðŸ§˜", className: "top-[14%] left-[22%]" },
+  { label: "Beach", emoji: "ðŸ–ï¸", className: "top-[8%] right-[4%]" },
+  { label: "Theater", emoji: "ðŸŽ­", className: "top-[34%] right-[24%]" },
+  { label: "Resorts", emoji: "ðŸ˜ï¸", className: "top-[28%] left-[6%]" },
+  { label: "Wildlife", emoji: "ðŸ¦…", className: "bottom-[52%] left-[28%]" },
+  { label: "Historical Tours", emoji: "ðŸ›ï¸", className: "bottom-[48%] right-[0%]" },
+  { label: "Cycling", emoji: "ðŸš´", className: "bottom-[28%] left-[2%]" },
+  { label: "Fine Dining", emoji: "ðŸ½ï¸", className: "bottom-[22%] right-[32%]" },
+  { label: "Water Sports", emoji: "ðŸ›¶", className: "bottom-[8%] left-[34%]" },
 ]
 
 function CollagePhoto({ src, alt, className }) {
@@ -220,19 +220,19 @@ export default function HowItWorksSection() {
               Start chatting with us.
             </h3>
             <p className="type-lead">
-              Tell us what you&apos;re looking for — a weekend escape, a family trip, or a
+              Tell us what you&apos;re looking for â€” a weekend escape, a family trip, or a
               once-in-a-lifetime adventure. TravelPlan&apos;s AI brings destinations to you and
               helps you build calm, day-by-day itineraries. Ask about hotels, activities, or
-              hidden gems — we&apos;ll shape the perfect plan around your style.
+              hidden gems â€” we&apos;ll shape the perfect plan around your style.
             </p>
             <p className="mt-6">
               {isAuthenticated ? (
                 <Link to="/ai-itinerary" className="type-link">
-                  Open full AI planner →
+                  Open full AI planner â†’
                 </Link>
               ) : (
                 <Link to={guardLogin("/ai-itinerary")} className="type-link">
-                  Sign in to plan with AI →
+                  Sign in to plan with AI â†’
                 </Link>
               )}
             </p>
@@ -252,7 +252,7 @@ export default function HowItWorksSection() {
                 className="absolute left-1/2 top-[46%] -translate-x-1/2 -translate-y-1/2 flex h-20 w-20 sm:h-24 sm:w-24 items-center justify-center rounded-full bg-gradient-to-br from-rose-100 to-amber-100 ring-4 ring-background shadow-lg dark:from-rose-900/40 dark:to-amber-900/30"
                 aria-hidden
               >
-                <span className="text-3xl sm:text-4xl">🧳</span>
+                <span className="text-3xl sm:text-4xl">ðŸ§³</span>
               </div>
             </div>
 
@@ -358,7 +358,7 @@ export default function HowItWorksSection() {
                     <Smile className="h-4 w-4 ui-pill-icon" />
                     <AtSign className="h-4 w-4 ui-pill-icon" />
                   </div>
-                  <span className="min-w-0 flex-1 py-1 text-sm text-[color:var(--placeholder)]">Ask us anything...</span>
+                  <span className="min-w-0 flex-1 py-1 text-sm text-[hsl(var(--placeholder))]">Ask us anything...</span>
                   <div className="ui-pill-send pointer-events-none">
                     <Send className="h-4 w-4" />
                   </div>

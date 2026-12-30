@@ -1,9 +1,11 @@
 import { AlertTriangle } from "lucide-react"
+import { useFx } from "../../context/FxContext"
 import { getWarningMessage, getWarningStyles } from "./expenseUtils"
 
 export default function ExpenseWarnings({ budget, currency }) {
+  const { formatDisplay } = useFx()
   const level = budget?.warningLevel
-  const message = getWarningMessage(level, budget, currency)
+  const message = getWarningMessage(level, budget, currency, (amount, code) => formatDisplay(amount, code).label)
   if (!message) return null
 
   return (

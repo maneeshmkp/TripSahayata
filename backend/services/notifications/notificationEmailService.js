@@ -1,21 +1,20 @@
-import nodemailer from "nodemailer"
-import { EMAIL_ELIGIBLE_TYPES } from "../../constants/notificationTypes.js"
+import { EMAIL_ELIGIBLE_TYPES, categoryForType, NOTIFICATION_CATEGORIES } from "../../constants/notificationTypes.js"
+import { deliverEmail } from "../email/emailDeliveryService.js"
+import { renderNotificationEmail } from "../email/emailTemplates.js"
 
-function createTransporter() {
-  const user = String(process.env.EMAIL_USER || "").trim()
-  const pass = String(process.env.EMAIL_PASSWORD || "")
-    .trim()
-    .replace(/\s+/g, "")
-  if (!user || !pass) return null
-  return nodemailer.createTransport({
-    service: "gmail",
-    auth: { user, pass },
-  })
+export function emailAllowedBySettings(settings, type) {
+  if (!settings || settings.emailEnabled === false) return false
+  const category = categoryForType(type)
+  if (category === NOTIFICATION_CATEGORIES.BOOKINGS && settings.bookingAlerts === false) return false
+  if (category === NOTIFICATION_CATEGORIES.BUDGET && settings.budgetAlerts === false) return false
+  if (category === NOTIFICATION_CATEGORIES.WEATHER && settings.weatherAlerts === false) return false
+  if (category === NOTIFICATION_CATEGORIES.AI && settings.aiReminders === false) return false
+  if (category === NOTIFICATION_CATEGORIES.AI && type === "STORY_READY" && settings.storyEmails === false) return false
+  if (category === NOTIFICATION_CATEGORIES.TRAVEL && settings.tripEmails === false) return false
+  if (category === NOTIFICATION_CATEGORIES.COLLABORATION && settings.collaborationAlerts === false) return false
+  return true
 }
 
-/**
- * Send notification email (flight, hotel, weather, budget).
- */
 export async function sendNotificationEmail({
   email,
   userName,
@@ -24,51 +23,29 @@ export async function sendNotificationEmail({
   actionUrl,
   tripName,
   eventDate,
+  type,
+  notificationId,
+  idempotencyKey,
+  kind,
 }) {
-  const transporter = createTransporter()
-  if (!transporter) {
-    return { success: false, message: "Email not configured" }
-  }
-
-  const tripLine = tripName ? `<p style="color:#555;margin:8px 0;"><strong>Trip:</strong> ${tripName}</p>` : ""
-  const dateLine = eventDate
-    ? `<p style="color:#555;margin:8px 0;"><strong>Date:</strong> ${eventDate}</p>`
-    : ""
-
-  const mailOptions = {
-    from: `TravelPlan Notifications <${String(process.env.EMAIL_USER || "").trim()}>`,
+  const rendered = renderNotificationEmail({
+    title,
+    message,
+    actionUrl,
+    tripName,
+    eventDate,
+    userName,
+    kind: kind || (type === "STORY_READY" ? "ai" : "notification"),
+  })
+  return deliverEmail({
     to: email,
-    subject: title,
-    html: `
-      <div style="font-family:Arial,sans-serif;background:#f5f5f5;padding:20px;">
-        <div style="max-width:600px;margin:0 auto;background:#fff;padding:28px;border-radius:10px;box-shadow:0 2px 8px rgba(0,0,0,0.08);">
-          <h2 style="color:#15803d;margin:0 0 16px;">${title}</h2>
-          <p style="color:#333;line-height:1.6;">Hi ${userName || "Traveler"},</p>
-          <p style="color:#333;line-height:1.6;">${message}</p>
-          ${tripLine}
-          ${dateLine}
-          ${
-            actionUrl
-              ? `<div style="text-align:center;margin:28px 0;">
-            <a href="${actionUrl}" style="background:#15803d;color:#fff;padding:12px 28px;text-decoration:none;border-radius:6px;font-weight:bold;display:inline-block;">
-              View in TravelPlan
-            </a>
-          </div>`
-              : ""
-          }
-          <p style="color:#999;font-size:12px;margin-top:24px;">You can manage notification preferences in your account settings.</p>
-        </div>
-      </div>
-    `,
-  }
-
-  try {
-    const result = await transporter.sendMail(mailOptions)
-    return { success: true, messageId: result.messageId }
-  } catch (err) {
-    console.error("Notification email error:", err.message)
-    return { success: false, message: err.message }
-  }
+    subject: rendered.subject,
+    html: rendered.html,
+    template: type === "STORY_READY" ? "story" : "notification",
+    eventType: type || "notification",
+    resourceId: notificationId || "",
+    idempotencyKey: idempotencyKey || (notificationId ? `notification:${notificationId}` : undefined),
+  })
 }
 
 export function shouldEmailForType(type) {

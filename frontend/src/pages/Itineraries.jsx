@@ -1,17 +1,20 @@
 "use client"
 
 import { useState, useEffect, useLayoutEffect, useCallback } from "react"
-import { useSearchParams } from "react-router-dom"
-import { Search, Filter, MapPin, Calendar, Tag } from "lucide-react"
+import { Link, useSearchParams } from "react-router-dom"
+import { Search, Filter, MapPin, Calendar, Tag, Plus } from "lucide-react"
 import { itineraryAPI } from "../services/api"
 import ItineraryCard from "../components/ItineraryCard"
 import LoadingSpinner from "../components/LoadingSpinner"
 import ErrorMessage from "../components/ErrorMessage"
 import EmptyState from "../components/EmptyState"
+import { PageHeader, TpButton, AppPage } from "../components/ui"
 import { useDebouncedValue } from "../hooks/useDebouncedValue"
 import { ITINERARY_TAG_OPTIONS } from "../constants/itineraryTags"
+import { useI18n } from "../context/I18nContext"
 
 const Itineraries = () => {
+  const { t } = useI18n()
   const [searchParams, setSearchParams] = useSearchParams()
   const urlSearch = searchParams.get("search") ?? ""
 
@@ -134,18 +137,24 @@ const Itineraries = () => {
   const showNoSearchResults = !loading && !error && itineraries.length === 0 && activeSearchTerm
 
   return (
-    <div className="form-page py-8">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="mb-8">
-          <h1 className="font-heading font-bold text-3xl text-gray-900 mb-2">Browse Itineraries</h1>
-          <p className="text-gray-600">Discover amazing travel experiences created by our community</p>
-        </div>
+    <AppPage>
+      <PageHeader
+        eyebrow={t("trips.eyebrow")}
+        title={t("trips.title")}
+        description="Everything you're planning, all in one place."
+        actions={
+          <TpButton to="/create">
+            <Plus className="h-4 w-4" aria-hidden />
+            Create trip
+          </TpButton>
+        }
+      />
 
-        <div className="form-card mb-8 space-y-6">
+        <div className="rounded-3xl border border-[color:var(--tp-border)] bg-[color:var(--tp-surface)] p-5 sm:p-6 mb-8 space-y-6 shadow-[var(--tp-shadow-subtle)]">
           <form onSubmit={handleSearchSubmit} className="space-y-2">
-            <label className="form-label">Search</label>
+            <label className="form-label">Search journeys</label>
             <div className="relative">
-              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 h-4 w-4 pointer-events-none" />
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground h-4 w-4 pointer-events-none" />
               <input
                 type="search"
                 value={inputValue}
@@ -155,7 +164,6 @@ const Itineraries = () => {
                 aria-label="Search itineraries"
               />
             </div>
-            <p className="text-xs text-gray-500">Results update shortly after you stop typing (500ms).</p>
           </form>
 
           <div className="grid grid-cols-1 md:grid-cols-4 gap-5 pt-2 border-t border-gray-100">
@@ -231,19 +239,42 @@ const Itineraries = () => {
           <ErrorMessage title="Failed to load itineraries" message={error} onRetry={loadItineraries} />
         ) : itineraries.length > 0 ? (
           <>
-            <div className="flex items-center justify-between mb-6">
-              <p className="text-muted-foreground">
-                Showing {itineraries.length} of {pagination.total} itineraries
-                {activeSearchTerm ? (
-                  <span className="text-foreground font-medium"> for &ldquo;{activeSearchTerm}&rdquo;</span>
-                ) : null}
-              </p>
-            </div>
+            <div className="mb-8">
+              <div className="mb-8 overflow-hidden rounded-[1.75rem] border border-[color:var(--tp-border)] bg-[color:var(--tp-surface)] shadow-[var(--tp-shadow-medium)]">
+                <div className="p-4 sm:p-5 border-b border-[color:var(--tp-border)] flex items-center justify-between gap-3">
+                  <div>
+                    <p className="tp-eyebrow">Featured journey</p>
+                    <p className="text-sm text-muted-foreground mt-1">Start here — your top match</p>
+                  </div>
+                  <Link
+                    to={`/itineraries/${itineraries[0]._id}`}
+                    className="text-sm font-semibold text-[color:var(--tp-blue)] hover:underline"
+                  >
+                    Open trip
+                  </Link>
+                </div>
+                <div className="p-4 sm:p-5 md:max-w-xl">
+                  <ItineraryCard itinerary={itineraries[0]} />
+                </div>
+              </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-8">
-              {itineraries.map((itinerary) => (
-                <ItineraryCard key={itinerary._id} itinerary={itinerary} />
-              ))}
+              {itineraries.length > 1 ? (
+                <>
+                  <div className="flex items-center justify-between mb-6">
+                    <p className="text-muted-foreground text-sm">
+                      More journeys · {pagination.total} total
+                      {activeSearchTerm ? (
+                        <span className="text-foreground font-medium"> for &ldquo;{activeSearchTerm}&rdquo;</span>
+                      ) : null}
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-8">
+                    {itineraries.slice(1).map((itinerary) => (
+                      <ItineraryCard key={itinerary._id} itinerary={itinerary} />
+                    ))}
+                  </div>
+                </>
+              ) : null}
             </div>
 
             {pagination.pages > 1 && (
@@ -312,8 +343,7 @@ const Itineraries = () => {
             actionLink="/create"
           />
         )}
-      </div>
-    </div>
+    </AppPage>
   )
 }
 

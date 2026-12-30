@@ -29,10 +29,17 @@ const daySchema = new mongoose.Schema(
         type: Number,
         min: 1,
         max: 5,
-        default: 4,
       },
       checkIn: String,
       checkOut: String,
+      plannedCost: { type: Number, min: 0 },
+      currency: { type: String, trim: true, maxlength: 8 },
+      discovery: {
+        source: { type: String, trim: true, maxlength: 40 },
+        sourceId: { type: String, trim: true, maxlength: 120 },
+        provider: { type: String, trim: true, maxlength: 40 },
+        url: { type: String, trim: true, maxlength: 500 },
+      },
     },
     transfers: [
       {
@@ -56,6 +63,14 @@ const daySchema = new mongoose.Schema(
           type: String,
           enum: ["car", "bus", "boat", "flight", "walking"],
           default: "car",
+        },
+        plannedCost: { type: Number, min: 0 },
+        currency: { type: String, trim: true, maxlength: 8 },
+        discovery: {
+          source: { type: String, trim: true, maxlength: 40 },
+          sourceId: { type: String, trim: true, maxlength: 120 },
+          provider: { type: String, trim: true, maxlength: 40 },
+          url: { type: String, trim: true, maxlength: 500 },
         },
       },
     ],

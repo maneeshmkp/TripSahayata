@@ -1,4 +1,6 @@
 "use client"
+import { useFx } from "../../../context/FxContext"
+import { useI18n } from "../../../context/I18nContext"
 
 import { Link } from "react-router-dom"
 import {
@@ -16,45 +18,74 @@ import {
   Loader2,
   Copy,
   Tag,
+  FolderLock,
 } from "lucide-react"
 import WeatherBadge from "../../WeatherBadge"
 import CollaboratePanel from "../../CollaboratePanel"
 import ItineraryQuickEdit from "../../ItineraryQuickEdit"
 import DownloadOfflineButton from "../../offline/DownloadOfflineButton"
 import CollapsibleSection from "../CollapsibleSection"
-import { formatMoney, DEFAULT_CURRENCY } from "../../../utils/budgetCalculations"
+import Card, { CardHeader } from "../../ui/Card"
+import StatusBadge from "../../ui/StatusBadge"
+import { DEFAULT_CURRENCY } from "../../../utils/budgetCalculations"
 import { formatTempRange } from "../../../utils/weatherLogic"
-import { categoryIcon, deriveTripStatus } from "../workspaceConfig"
+import { categoryIcon, deriveTripStatus, featuredDayNumber } from "../workspaceConfig"
+import { countVisitedPlaces } from "../../../utils/tripMemories"
+import { itineraryAPI } from "../../../services/api"
+import { useEffect, useState } from "react"
+import { TravelModeStrip } from "../../travelMode/TravelModeSections"
 
-function DashCard({ title, icon: Icon, action, children }) {
-  return (
-    <div className="bg-card border border-border/60 rounded-xl p-4 sm:p-5 shadow-sm flex flex-col">
-      <div className="flex items-center justify-between gap-2 mb-3">
-        <h3 className="font-heading font-semibold text-sm flex items-center gap-2">
-          <Icon className="h-4 w-4 text-primary" />
-          {title}
-        </h3>
-        {action}
-      </div>
-      <div className="flex-1">{children}</div>
-    </div>
-  )
-}
+const STATUS_TONES = { upcoming: "info", active: "success", completed: "neutral", planned: "warning" }
 
 function GoLink({ onClick, label }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+      className="-mr-2 inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-sm font-semibold text-primary hover:bg-primary/5"
     >
       {label}
-      <ArrowRight className="h-3 w-3" />
+      <ArrowRight className="h-4 w-4" aria-hidden />
+    </button>
+  )
+}
+
+function Row({ label, value }) {
+  return (
+    <div className="flex items-baseline justify-between gap-3 py-1.5">
+      <dt className="text-[0.9375rem] text-muted-foreground">{label}</dt>
+      <dd className="text-[0.9375rem] font-semibold tabular-nums text-foreground">{value}</dd>
+    </div>
+  )
+}
+
+function Shortcut({ icon: Icon, label, hint, onClick, to }) {
+  const inner = (
+    <>
+      <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+        <Icon className="h-5 w-5" aria-hidden />
+      </span>
+      <span className="min-w-0">
+        <span className="block text-[0.9375rem] font-semibold text-foreground">{label}</span>
+        <span className="block truncate text-[0.8125rem] text-muted-foreground">{hint}</span>
+      </span>
+    </>
+  )
+  const cls = "tp-card tp-card-interactive flex min-h-[4.25rem] items-center gap-3 p-3 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+  return to ? (
+    <Link to={to} className={cls}>
+      {inner}
+    </Link>
+  ) : (
+    <button type="button" onClick={onClick} className={cls}>
+      {inner}
     </button>
   )
 }
 
 export default function OverviewTab({ ctx }) {
+  const { formatDisplay } = useFx()
+  const { t } = useI18n()
   const {
     id,
     itinerary,
@@ -72,207 +103,200 @@ export default function OverviewTab({ ctx }) {
     copyLinkLoading,
     handleRefreshCoverImage,
     coverRefreshLoading,
+    travelMode,
   } = ctx
 
   const currency = itinerary.budget?.currency || itinerary.budgetInsight?.currency || DEFAULT_CURRENCY
   const status = deriveTripStatus(itinerary)
-
-  // Derive "today" (or day 1) without any backend call.
-  let todayNumber = 1
-  if (itinerary.startDate) {
-    const start = new Date(itinerary.startDate)
-    start.setHours(0, 0, 0, 0)
-    const now = new Date()
-    now.setHours(0, 0, 0, 0)
-    const diff = Math.floor((now - start) / 86400000) + 1
-    todayNumber = Math.min(Math.max(diff, 1), itinerary.totalDays || itinerary.days?.length || 1)
-  }
+  const todayNumber = featuredDayNumber(itinerary, travelMode?.data)
   const todayDay = itinerary.days?.find((d) => d.dayNumber === todayNumber) || itinerary.days?.[0]
   const todayWeather = forecastByDay?.get(todayDay?.dayNumber)
   const upcomingFlight = Array.isArray(availabilityFlights) && availabilityFlights.length ? availabilityFlights[0] : null
   const budget = itinerary.budget || {}
+  const insightCurrency = itinerary.budgetInsight?.currency || currency
+  const planned =
+    budget.max != null && budget.max !== ""
+      ? formatDisplay(budget.max, budget.currency || currency).label
+      : budget.min
+        ? formatDisplay(budget.min, budget.currency || currency).label
+        : null
+  const activities = todayDay?.activities || []
+  const places = countVisitedPlaces(itinerary)
+  const [memoryTotal, setMemoryTotal] = useState(null)
+  useEffect(() => {
+    if (!id || !isAuthenticated) return undefined
+    let active = true
+    itineraryAPI
+      .listMemories(id, { limit: 1 })
+      .then((res) => {
+        if (active) setMemoryTotal(res.data?.data?.total ?? 0)
+      })
+      .catch(() => {
+        if (active) setMemoryTotal(null)
+      })
+    return () => {
+      active = false
+    }
+  }, [id, isAuthenticated])
+  const dayHeading = status.key === "active" ? `Today · Day ${todayDay?.dayNumber || 1}` : `Day ${todayDay?.dayNumber || 1} plan`
 
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="font-heading font-semibold text-xl">Overview</h2>
-        <p className="text-sm text-muted-foreground">What's happening today, what needs attention, and what's next.</p>
+        <h2 className="tp-h2">{t("workspace.overview")}</h2>
+        <p className="mt-1 text-[0.9375rem] text-muted-foreground">{t("workspace.overviewLead")}</p>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        {/* Today's activities */}
-        <DashCard
-          title={`Day ${todayDay?.dayNumber || 1} activities`}
-          icon={CalendarClock}
-          action={<GoLink label="Schedule" onClick={() => setActiveTab("schedule")} />}
-        >
-          {todayDay?.activities?.length ? (
-            <ul className="space-y-2">
-              {todayDay.activities.slice(0, 4).map((a) => (
-                <li key={a._id} className="flex items-center gap-2 text-sm">
-                  <span>{categoryIcon(a.category)}</span>
-                  <span className={`truncate ${a.skipped ? "line-through text-muted-foreground" : ""}`}>{a.name}</span>
-                  {a.time ? <span className="ml-auto text-xs text-muted-foreground shrink-0">{a.time}</span> : null}
+      <Card>
+        <p className="text-sm font-semibold text-foreground">
+          {status.label}
+          {places.visited ? ` · ${places.visited} ${places.visited === 1 ? "place" : "places"} visited` : ` · ${places.planned} ${places.planned === 1 ? "place" : "places"} planned`}
+          {memoryTotal != null ? ` · ${memoryTotal} ${memoryTotal === 1 ? "memory" : "memories"}` : ""}
+        </p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <button type="button" className="inline-flex min-h-11 items-center rounded-xl bg-[color:var(--tp-blue)] px-4 text-sm font-semibold text-[#062810]" onClick={() => setActiveTab("schedule")}>
+            View journey
+          </button>
+          <button type="button" className="inline-flex min-h-11 items-center rounded-xl border border-border px-4 text-sm font-semibold" onClick={() => setActiveTab("memories")}>
+            View memories
+          </button>
+          <button type="button" className="inline-flex min-h-11 items-center rounded-xl border border-border px-4 text-sm font-semibold" onClick={() => setActiveTab("story")}>
+            Read story
+          </button>
+        </div>
+      </Card>
+
+      <TravelModeStrip data={travelMode?.data} onOpen={() => setActiveTab("travel")} />
+
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+        <Card className="md:col-span-2">
+          <CardHeader
+            icon={CalendarClock}
+            title={dayHeading}
+            description={activities.length ? `${activities.length} ${activities.length === 1 ? "stop" : "stops"} planned` : null}
+            action={<GoLink label={t("workspace.schedule")} onClick={() => setActiveTab("schedule")} />}
+          />
+          {activities.length ? (
+            <ol className="divide-y divide-border">
+              {activities.slice(0, 5).map((a) => (
+                <li key={a._id} className="flex min-h-11 items-center gap-3 py-2">
+                  <span className="text-lg leading-none" aria-hidden>
+                    {categoryIcon(a.category)}
+                  </span>
+                  <span
+                    className={`min-w-0 flex-1 truncate text-[0.9375rem] ${a.skipped ? "text-muted-foreground line-through" : "text-foreground"}`}
+                  >
+                    {a.name}
+                    {a.skipped ? <span className="sr-only"> (skipped)</span> : null}
+                  </span>
+                  {a.time ? <span className="shrink-0 text-sm tabular-nums text-muted-foreground">{a.time}</span> : null}
                 </li>
               ))}
-            </ul>
+            </ol>
           ) : (
-            <p className="text-sm text-muted-foreground">No activities scheduled for this day.</p>
+            <p className="rounded-xl bg-muted/50 px-4 py-6 text-center text-[0.9375rem] text-muted-foreground">
+              Nothing planned for this day yet.{" "}
+              <button type="button" onClick={() => setActiveTab("schedule")} className="font-semibold text-primary hover:underline">
+                Add activities
+              </button>
+            </p>
           )}
-        </DashCard>
+          {activities.length > 5 ? (
+            <p className="mt-2 text-sm text-muted-foreground">+{activities.length - 5} more in the schedule</p>
+          ) : null}
+        </Card>
 
-        {/* Weather */}
-        <DashCard title="Current weather" icon={Cloud}>
+        <Card>
+          <CardHeader icon={Cloud} title={t("workspace.weather")} />
           {todayWeather ? (
-            <div className="space-y-2">
+            <div className="space-y-3">
               <WeatherBadge condition={todayWeather.condition} label={todayWeather.label} temp={formatTempRange(todayWeather)} />
-              <div className="grid grid-cols-3 gap-2 pt-1">
+              <ul className="grid grid-cols-3 gap-2">
                 {Array.from(forecastByDay?.entries() || [])
                   .slice(0, 3)
                   .map(([dayNum, w]) => (
-                    <div key={dayNum} className="rounded-lg bg-muted/50 p-2 text-center">
-                      <p className="text-[10px] text-muted-foreground">Day {dayNum}</p>
-                      <p className="text-xs font-medium">{w.condition}</p>
-                    </div>
+                    <li key={dayNum} className="rounded-xl bg-muted/60 p-2 text-center">
+                      <p className="text-xs text-muted-foreground">Day {dayNum}</p>
+                      <p className="truncate text-sm font-medium text-foreground">{w.condition}</p>
+                    </li>
                   ))}
-              </div>
+              </ul>
             </div>
           ) : (
-            <p className="text-sm text-muted-foreground">Forecast not available yet.</p>
+            <p className="text-[0.9375rem] text-muted-foreground">The forecast appears closer to your travel dates.</p>
           )}
-        </DashCard>
+        </Card>
+      </div>
 
-        {/* Budget summary */}
-        <DashCard
-          title="Budget summary"
-          icon={Wallet}
-          action={<GoLink label="Finance" onClick={() => setActiveTab("finance")} />}
-        >
-          <div className="space-y-1.5 text-sm">
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">Planned</span>
-              <span className="font-medium">
-                {budget.max != null && budget.max !== ""
-                  ? formatMoney(budget.max, budget.currency || currency)
-                  : budget.min
-                    ? formatMoney(budget.min, budget.currency || currency)
-                    : "—"}
-              </span>
-            </div>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <Card>
+          <CardHeader icon={Wallet} title={t("workspace.budget")} action={<GoLink label={t("workspace.finance")} onClick={() => setActiveTab("finance")} />} />
+          <dl className="divide-y divide-border">
+            <Row label="Planned" value={planned || <span className="font-medium text-muted-foreground">Not set</span>} />
             {itinerary.budgetInsight?.totalBudget ? (
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Activities est.</span>
-                <span className="font-medium">
-                  {formatMoney(itinerary.budgetInsight.totalBudget, itinerary.budgetInsight.currency || currency)}
-                </span>
-              </div>
+              <Row label="Activities est." value={formatDisplay(itinerary.budgetInsight.totalBudget, insightCurrency).label} />
             ) : null}
             {itinerary.budgetInsight?.costPerDay ? (
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Avg / day</span>
-                <span className="font-medium">
-                  {formatMoney(itinerary.budgetInsight.costPerDay, itinerary.budgetInsight.currency || currency)}
-                </span>
-              </div>
+              <Row label="Avg per day" value={formatDisplay(itinerary.budgetInsight.costPerDay, insightCurrency).label} />
             ) : null}
-          </div>
-        </DashCard>
+          </dl>
+        </Card>
 
-        {/* Upcoming flight */}
-        <DashCard
-          title="Upcoming flight"
-          icon={Plane}
-          action={<GoLink label="Transport" onClick={() => setActiveTab("transport")} />}
-        >
+        <Card>
+          <CardHeader icon={Plane} title={t("workspace.nextFlight")} action={<GoLink label={t("workspace.transport")} onClick={() => setActiveTab("transport")} />} />
           {upcomingFlight ? (
-            <div className="text-sm">
-              <p className="font-medium">{upcomingFlight.airline || upcomingFlight.name || "Flight option"}</p>
-              <p className="text-muted-foreground">
+            <div>
+              <p className="text-[0.9375rem] font-semibold text-foreground">
+                {upcomingFlight.airline || upcomingFlight.name || "Flight option"}
+              </p>
+              <p className="text-[0.9375rem] text-muted-foreground">
                 {upcomingFlight.from || itinerary.destination}
                 {upcomingFlight.to ? ` → ${upcomingFlight.to}` : ""}
               </p>
               {upcomingFlight.price != null ? (
-                <p className="mt-1 font-semibold">{formatMoney(upcomingFlight.price, upcomingFlight.currency || currency)}</p>
+                <p className="mt-2 text-lg font-semibold tabular-nums">{formatDisplay(upcomingFlight.price, upcomingFlight.currency || currency).label}</p>
               ) : null}
             </div>
           ) : (
-            <p className="text-sm text-muted-foreground">
-              No flights detected. <button type="button" onClick={() => setActiveTab("transport")} className="text-primary hover:underline">Explore transport</button>.
-            </p>
+            <p className="text-[0.9375rem] text-muted-foreground">No flights on this trip yet.</p>
           )}
-        </DashCard>
+        </Card>
 
-        {/* Trip health */}
-        <DashCard
-          title="Trip health"
-          icon={ShieldCheck}
-          action={<GoLink label="AI" onClick={() => setActiveTab("ai")} />}
-        >
-          <p className="text-sm text-muted-foreground">
-            Run AI Risk Detection to score weather, budget, documents, bookings and schedule conflicts.
+        <Card className="sm:col-span-2 lg:col-span-1">
+          <CardHeader icon={ShieldCheck} title={t("workspace.tripHealth")} action={<GoLink label={t("workspace.ai")} onClick={() => setActiveTab("ai")} />} />
+          <StatusBadge tone={STATUS_TONES[status.key] || "warning"}>{status.label}</StatusBadge>
+          <p className="mt-2 text-[0.9375rem] text-muted-foreground">
+            Run a risk check across weather, budget, documents, bookings and schedule conflicts.
           </p>
-          <span className={`inline-block mt-2 text-xs font-semibold px-2.5 py-1 rounded-full border ${
-            status.key === "completed"
-              ? "bg-slate-100 text-slate-600 border-slate-200"
-              : "bg-emerald-50 text-emerald-700 border-emerald-200"
-          }`}>
-            {status.label}
-          </span>
-        </DashCard>
-
-        {/* Recent expenses */}
-        <DashCard
-          title="Recent expenses"
-          icon={Receipt}
-          action={<GoLink label="Finance" onClick={() => setActiveTab("finance")} />}
-        >
-          <p className="text-sm text-muted-foreground">Track and categorize spending, then export CSV/PDF from Finance.</p>
-        </DashCard>
-
-        {/* Upcoming booking */}
-        <DashCard
-          title="Bookings"
-          icon={Ticket}
-          action={<GoLink label="Bookings" onClick={() => setActiveTab("bookings")} />}
-        >
-          <p className="text-sm text-muted-foreground">Manage hotels, flights and restaurants with status and calendar sync.</p>
-        </DashCard>
-
-        {/* Notifications / alerts */}
-        <DashCard
-          title="Notifications"
-          icon={Bell}
-          action={
-            <Link to="/notifications" className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">
-              All <ArrowRight className="h-3 w-3" />
-            </Link>
-          }
-        >
-          <p className="text-sm text-muted-foreground">Flight, budget and document alerts appear here and in your notification center.</p>
-        </DashCard>
+        </Card>
       </div>
 
-      {/* Quick AI suggestions */}
-      <div className="rounded-2xl border border-primary/20 bg-gradient-to-br from-primary/5 to-secondary/5 p-5">
-        <h3 className="font-heading font-semibold text-sm flex items-center gap-2 mb-3">
-          <Sparkles className="h-4 w-4 text-primary" />
-          Quick AI suggestions
+      <section aria-labelledby="overview-shortcuts">
+        <h3 id="overview-shortcuts" className="sr-only">
+          Shortcuts
+        </h3>
+        <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 lg:grid-cols-4">
+          <Shortcut icon={Ticket} label={t("workspace.bookings")} hint={t("workspace.bookingsLead")} onClick={() => setActiveTab("bookings")} />
+          <Shortcut icon={Receipt} label={t("navigation.expenses")} hint={t("workspace.financeLead")} onClick={() => setActiveTab("finance")} />
+          <Shortcut icon={FolderLock} label={t("workspace.documents")} hint={t("documents.description")} onClick={() => setActiveTab("documents")} />
+          <Shortcut icon={Bell} label={t("workspace.alerts")} hint={t("navigation.notifications")} to="/notifications" />
+        </div>
+      </section>
+
+      <section className="tp-ai-surface p-4 sm:p-5" aria-labelledby="overview-ai">
+        <h3 id="overview-ai" className="mb-3 flex items-center gap-2 text-base font-semibold text-foreground">
+          <Sparkles className="h-4 w-4 text-primary" aria-hidden />
+          {t("workspace.askAi")}
         </h3>
         <div className="flex flex-wrap gap-2">
           {["What should I do today?", "Is my trip safe?", "How can I save money?", "Optimize my schedule"].map((q) => (
-            <button
-              key={q}
-              type="button"
-              onClick={() => openAskAi(q)}
-              className="rounded-full border border-border bg-card px-3 py-1.5 text-xs font-medium hover:border-primary/40 hover:text-primary transition-colors"
-            >
+            <button key={q} type="button" onClick={() => openAskAi(q)} className="tp-ai-chip">
               {q}
             </button>
           ))}
         </div>
-      </div>
+      </section>
 
-      {/* Trip tools (edit / collaborate / export) */}
       <CollapsibleSection
         title="Trip tools"
         description="Edit details, invite collaborators, and export or share."
@@ -296,33 +320,34 @@ export default function OverviewTab({ ctx }) {
             showSuccess={showSuccess}
             showError={showError}
           />
-          <div className="rounded-xl border border-border bg-muted/30 p-4 space-y-3">
+          <div className="space-y-3 rounded-xl border border-border bg-muted/40 p-4">
             <DownloadOfflineButton tripId={itinerary._id} className="w-full justify-center py-2.5 text-sm" />
             <div className="flex gap-2">
               <input
                 type="text"
                 readOnly
                 value={publicShareUrl}
-                className="flex-1 min-w-0 text-xs px-3 py-2 rounded-lg border border-border bg-background text-muted-foreground truncate"
+                className="min-h-11 min-w-0 flex-1 truncate rounded-lg border border-border bg-card px-3 text-sm text-muted-foreground"
                 aria-label="Public itinerary link"
               />
               <button
                 type="button"
                 onClick={handleCopyPublicLink}
                 disabled={copyLinkLoading || !publicShareUrl}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-border bg-card text-sm font-medium hover:bg-muted/50 disabled:opacity-60 shrink-0"
+                className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg border border-border bg-card px-4 text-sm font-medium hover:bg-muted disabled:opacity-60"
               >
-                {copyLinkLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Copy className="h-4 w-4" />}
+                {copyLinkLoading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Copy className="h-4 w-4" aria-hidden />}
                 <span className="hidden sm:inline">Copy</span>
+                <span className="sr-only sm:hidden">Copy link</span>
               </button>
             </div>
             <button
               type="button"
               onClick={handleRefreshCoverImage}
               disabled={coverRefreshLoading}
-              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg border border-border bg-card text-sm font-medium hover:bg-muted/50 disabled:opacity-60"
+              className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-border bg-card px-4 text-sm font-medium hover:bg-muted disabled:opacity-60"
             >
-              {coverRefreshLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Tag className="h-4 w-4" />}
+              {coverRefreshLoading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Tag className="h-4 w-4" aria-hidden />}
               Refresh cover image
             </button>
           </div>

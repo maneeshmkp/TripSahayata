@@ -7,6 +7,7 @@ import { itineraryAPI } from "../../services/api"
 import { useDebouncedValue } from "../../hooks/useDebouncedValue"
 import { useAskAi } from "../../context/AskAiContext"
 import { useAuth } from "../../context/AuthContext"
+import { useI18n } from "../../context/I18nContext"
 
 const GUARD_MESSAGE = "Please login to access this feature"
 
@@ -20,6 +21,7 @@ const guardLogin = (pathname, search = "") => ({
  */
 export default function NavbarSearch({ compact = false, className = "" }) {
   const navigate = useNavigate()
+  const { t } = useI18n()
   const { isAuthenticated } = useAuth()
   const { openAskAi } = useAskAi()
   const [query, setQuery] = useState("")
@@ -114,8 +116,8 @@ export default function NavbarSearch({ compact = false, className = "" }) {
           setExpanded(true)
           requestAnimationFrame(() => inputRef.current?.focus())
         }}
-        className={`flex h-9 w-9 items-center justify-center rounded-lg border border-border/60 text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors ${className}`}
-        aria-label="Open search"
+        className={`flex h-11 w-11 items-center justify-center rounded-lg border border-border/60 text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary ${className}`}
+        aria-label={t("navigation.search")}
       >
         <Search className="h-4 w-4" />
       </button>
@@ -135,7 +137,7 @@ export default function NavbarSearch({ compact = false, className = "" }) {
             ref={inputRef}
             type="search"
             autoComplete="off"
-            placeholder="Search trips, places, hotels…"
+            placeholder={t("navigation.searchPlaceholder")}
             className="form-search-input"
             value={query}
             onChange={(e) => {
@@ -144,7 +146,7 @@ export default function NavbarSearch({ compact = false, className = "" }) {
             }}
             onFocus={() => setOpen(true)}
             onKeyDown={onKeyDown}
-            aria-label="Search itineraries"
+            aria-label={t("navigation.search")}
             aria-expanded={open && suggestions.length > 0}
             aria-controls="navbar-search-suggestions"
           />
@@ -154,10 +156,10 @@ export default function NavbarSearch({ compact = false, className = "" }) {
           onClick={() => openAskAi(query)}
           className="form-search-ask-ai !px-3 !py-1.5 !text-xs hidden sm:inline-flex"
         >
-          Ask AI
+          {t("navigation.askAi")}
         </button>
         <button type="submit" className="form-search-submit !px-4 !py-1.5 !text-xs">
-          Search
+          {t("navigation.search")}
         </button>
       </form>
 
@@ -168,7 +170,7 @@ export default function NavbarSearch({ compact = false, className = "" }) {
           className="absolute left-0 right-0 top-full z-50 mt-1 max-h-56 overflow-auto rounded-xl border border-border bg-card py-1 text-sm shadow-lg"
         >
           {loadingSug && suggestions.length === 0 ? (
-            <li className="px-3 py-2 text-muted-foreground">Searching…</li>
+            <li className="px-3 py-2 text-muted-foreground">{t("navigation.searching")}</li>
           ) : (
             suggestions.map((text) => (
               <li key={text} role="option">

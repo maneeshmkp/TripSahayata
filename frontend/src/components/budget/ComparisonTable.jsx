@@ -1,9 +1,10 @@
 "use client"
+import { useFx } from "../../context/FxContext"
 
-import { formatMoney } from "../../utils/budgetCalculations"
 import { CATEGORY_LABELS } from "../../constants/budgetOptimization"
 
 export default function ComparisonTable({ comparisons = [], currency }) {
+  const { formatDisplay } = useFx()
   if (!comparisons.length) return null
 
   return (
@@ -23,11 +24,11 @@ export default function ComparisonTable({ comparisons = [], currency }) {
               <td className="px-3 py-2 capitalize">{CATEGORY_LABELS[row.type] || row.type}</td>
               <td className="px-3 py-2">
                 <p className="font-medium">{row.currentName}</p>
-                <p className="text-xs text-muted-foreground">{formatMoney(row.currentPrice, currency)}</p>
+                <p className="text-xs text-muted-foreground">{formatDisplay(row.currentPrice, currency).label}</p>
               </td>
               <td className="px-3 py-2">
                 <p className="font-medium">{row.suggestedName}</p>
-                <p className="text-xs text-muted-foreground">{formatMoney(row.suggestedPrice, currency)}</p>
+                <p className="text-xs text-muted-foreground">{formatDisplay(row.suggestedPrice, currency).label}</p>
                 {row.mapsUrl ? (
                   <a href={row.mapsUrl} target="_blank" rel="noreferrer" className="text-xs text-primary hover:underline">
                     View on map
@@ -35,7 +36,7 @@ export default function ComparisonTable({ comparisons = [], currency }) {
                 ) : null}
               </td>
               <td className="px-3 py-2 text-right font-semibold text-emerald-600">
-                {formatMoney(row.savings, currency)}
+                {formatDisplay(row.savings, currency).label}
               </td>
             </tr>
           ))}

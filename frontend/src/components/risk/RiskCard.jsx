@@ -15,10 +15,10 @@ export default function RiskCard({ risk, onResolve, onIgnore, onReplan, saving }
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="font-semibold text-sm">{risk.title}</h3>
-              <span className={`text-[10px] uppercase font-bold px-2 py-0.5 rounded-full ${severityColor(risk.severity)}`}>
+              <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${severityColor(risk.severity)}`}>
                 {risk.severity}
               </span>
-              <span className="text-[10px] text-muted-foreground px-1.5 py-0.5 rounded bg-muted">
+              <span className="text-xs text-muted-foreground px-1.5 py-0.5 rounded bg-muted">
                 {riskTypeLabel(risk.riskType)}
               </span>
             </div>

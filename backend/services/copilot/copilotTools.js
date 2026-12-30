@@ -45,12 +45,16 @@ async function toolGetWeather(args, ctx) {
     } else {
       result = await getWeatherForDate(destination, args.date)
     }
+    if (result?.demo) {
+      return { error: "unavailable", userMessage: `Live weather is unavailable for ${destination}, so I don't have a forecast to show.` }
+    }
     const card = {
       type: "weather",
       data: {
         destination,
         forecast: result,
         tip: result?.tip || result?.summary || null,
+        source: "live",
       },
     }
     const out = { success: true, card, summary: JSON.stringify(result).slice(0, 1500) }
@@ -63,7 +67,9 @@ async function toolGetWeather(args, ctx) {
 
 async function toolSearchFlights(args, ctx) {
   const destination = args.destination || ctx.itinerary?.destination
-  if (!destination) return { error: "Destination required for flight search" }
+  if (!destination) return { error: "Destination required for flight search", userMessage: "Which city are you flying to?" }
+  if (!args.origin) return { error: "origin", userMessage: "Flight search needs a departure city. Tell me where you are flying from and the travel date." }
+  if (!args.date) return { error: "date", userMessage: "Flight search needs a travel date. I have not searched yet." }
 
   const key = cacheKey(["flights", destination, args.origin, args.date, args.sortBy])
   const cached = getCached(key)
@@ -72,11 +78,14 @@ async function toolSearchFlights(args, ctx) {
   try {
     const data = await getFlightsAvailability({
       destination,
-      origin: args.origin || "DEL",
+      origin: args.origin,
       date: args.date,
       passengers: args.passengers || 1,
       currency: args.currency || "INR",
     })
+    if (data?.demo || data?.source === "mock-fallback") {
+      return { error: "unavailable", userMessage: "Live flight search is unavailable, so I have not shown any flights." }
+    }
     let flights = [...(data.data || [])]
     if (args.morning) {
       flights = flights.filter((f) => /am|morning|0[5-9]:|1[01]:/i.test(String(f.departure || f.time || "")))
@@ -89,13 +98,14 @@ async function toolSearchFlights(args, ctx) {
     setCached(key, out)
     return out
   } catch (err) {
-    return { error: err.message, userMessage: "Could not fetch flights right now. Try again shortly." }
+    return { error: err.message, userMessage: err.message || "Live flight search is unavailable, so I have not shown any flights." }
   }
 }
 
 async function toolSearchHotels(args, ctx) {
   const destination = args.destination || ctx.itinerary?.destination
-  if (!destination) return { error: "Destination required for hotel search" }
+  if (!destination) return { error: "Destination required for hotel search", userMessage: "Which city should I search for hotels?" }
+  if (!args.checkIn) return { error: "dates", userMessage: "Hotel search needs a check-in and check-out date. I have not searched yet." }
 
   const key = cacheKey(["hotels", destination, args.maxPrice, args.minRating, args.sortBy])
   const cached = getCached(key)
@@ -104,10 +114,20 @@ async function toolSearchHotels(args, ctx) {
   try {
     const data = await getHotelsAvailability({
       destination,
+      checkIn: args.checkIn,
       nights: args.nights || ctx.itinerary?.numberOfNights || 2,
+      adults: args.guests || args.adults || 1,
       currency: args.currency || "INR",
     })
-    let hotels = [...(data.data || [])]
+    if (data?.demo || data?.source === "mock-fallback") {
+      return { error: "unavailable", userMessage: "Live hotel search is unavailable, so I have not shown any hotels." }
+    }
+    let hotels = [...(data.data || [])].map((hotel) => {
+      const price = [hotel.price, hotel.pricePerNight, hotel.totalPrice]
+        .map(Number)
+        .find((amount) => Number.isFinite(amount) && amount > 0) ?? null
+      return { ...hotel, price }
+    })
     if (args.maxPrice) hotels = hotels.filter((h) => (h.price || h.rate || 999999) <= Number(args.maxPrice))
     if (args.minRating) hotels = hotels.filter((h) => (h.rating || 0) >= Number(args.minRating))
     if (args.sortBy === "price") hotels.sort((a, b) => (a.price || a.rate || 0) - (b.price || b.rate || 0))
@@ -119,7 +139,7 @@ async function toolSearchHotels(args, ctx) {
     setCached(key, out)
     return out
   } catch (err) {
-    return { error: err.message, userMessage: "Hotel search is temporarily unavailable." }
+    return { error: err.message, userMessage: err.message || "Live hotel search is unavailable, so I have not shown any hotels." }
   }
 }
 
@@ -146,8 +166,7 @@ async function toolSearchNearby(args, ctx) {
         longitude: p.gps_coordinates?.longitude,
       }))
     } else {
-      const geo = await geocodePlace(near)
-      places = [{ name: `${placeType} near ${near}`, address: near, latitude: geo?.latitude, longitude: geo?.longitude }]
+      return { error: "unconfigured", userMessage: "Place search needs SERPAPI_KEY. I have not invented a nearby place." }
     }
     const card = {
       type: "place",
@@ -185,7 +204,7 @@ async function toolModifyItinerary(args, ctx) {
   if (!itineraryId) return { error: "No itinerary linked to modify" }
 
   try {
-    const updated = await applyItineraryMutation(itineraryId, args)
+    const updated = await applyItineraryMutation(itineraryId, args, { userId: ctx.userId })
     const card = {
       type: "itinerary",
       data: { action: args.action, itinerary: updated },

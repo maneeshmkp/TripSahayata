@@ -1,9 +1,10 @@
+import { useFx } from "../../context/FxContext"
 import { CalendarDays } from "lucide-react"
-import { formatMoney } from "../../utils/budgetCalculations"
 import { expenseCategoryIcon } from "../../constants/expenseCategories"
 import { expenseDisplayTitle } from "./expenseUtils"
 
 export default function ExpenseTimeline({ daily, currency }) {
+  const { formatDisplay } = useFx()
   const timeline = daily?.timeline ?? []
   const averagePerDay = daily?.averagePerDay ?? 0
 
@@ -21,7 +22,7 @@ export default function ExpenseTimeline({ daily, currency }) {
         <p className="text-sm text-muted-foreground flex items-center gap-2">
           <CalendarDays className="h-4 w-4" />
           Average spending per day:{" "}
-          <span className="font-semibold text-foreground">{formatMoney(averagePerDay, currency)}</span>
+          <span className="font-semibold text-foreground">{formatDisplay(averagePerDay, currency).label}</span>
         </p>
       ) : null}
 
@@ -33,7 +34,7 @@ export default function ExpenseTimeline({ daily, currency }) {
           >
             <div className="flex items-center justify-between gap-2 mb-2">
               <span className="text-sm font-semibold text-foreground">Day {day.dayNumber}</span>
-              <span className="text-sm font-semibold text-primary">{formatMoney(day.total, currency)}</span>
+              <span className="text-sm font-semibold text-primary">{formatDisplay(day.total, currency).label}</span>
             </div>
             <ul className="space-y-1">
               {day.expenses.map((exp) => (
@@ -41,7 +42,7 @@ export default function ExpenseTimeline({ daily, currency }) {
                   <span aria-hidden>{expenseCategoryIcon(exp.category)}</span>
                   <span className="truncate">{expenseDisplayTitle(exp)}</span>
                   <span className="ml-auto shrink-0 font-medium text-foreground">
-                    {formatMoney(exp.amount, currency)}
+                    {formatDisplay(exp.amount, currency).label}
                   </span>
                 </li>
               ))}

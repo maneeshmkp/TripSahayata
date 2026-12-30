@@ -29,12 +29,47 @@ const state = {
     current: 0,
   },
   domain: {
-    ai: { ok: 0, fail: 0, lastError: null, lastOkAt: null },
+    ai: {
+      ok: 0,
+      fail: 0,
+      lastError: null,
+      lastOkAt: null,
+      requests: 0,
+      toolCalls: 0,
+      toolFailures: 0,
+      optimizations: 0,
+      previews: 0,
+      rateLimited: 0,
+    },
     weather: { ok: 0, fail: 0, lastError: null, lastOkAt: null },
     maps: { ok: 0, fail: 0, lastError: null, lastOkAt: null },
     s3: { ok: 0, fail: 0, lastError: null, lastOkAt: null },
-    booking: { ok: 0, fail: 0 },
+    discovery: { ok: 0, fail: 0, lastError: null, lastOkAt: null },
+    place: {
+      ok: 0,
+      fail: 0,
+      lastError: null,
+      lastOkAt: null,
+      requests: 0,
+      partial: 0,
+      aiSummaryOk: 0,
+      aiSummaryFail: 0,
+    },
+    booking: {
+      ok: 0,
+      fail: 0,
+      attempt: 0,
+      created: 0,
+      duplicate: 0,
+      failed: 0,
+      providerContinuation: 0,
+      calendarOk: 0,
+      calendarFail: 0,
+      notificationOk: 0,
+      notificationFail: 0,
+    },
     expense: { ok: 0, fail: 0 },
+    travelMode: { ok: 0, fail: 0, lastError: null, lastOkAt: null, weatherUnavailable: 0, totalMs: 0 },
   },
   redis: {
     hits: 0,
@@ -153,6 +188,24 @@ export function recordSocketDisconnect() {
   state.sockets.current = Math.max(0, state.sockets.current - 1)
 }
 
+export function recordAiMetric(kind) {
+  const bucket = state.domain.ai
+  if (!bucket || !kind) return
+  bucket[kind] = (bucket[kind] || 0) + 1
+}
+
+export function recordBookingMetric(kind) {
+  const bucket = state.domain.booking
+  if (!bucket || !kind) return
+  bucket[kind] = (bucket[kind] || 0) + 1
+}
+
+export function recordPlaceMetric(kind) {
+  const bucket = state.domain.place
+  if (!bucket || !kind || bucket[kind] == null) return
+  bucket[kind] += 1
+}
+
 export function recordDomainEvent(domain, ok, errorMessage = null) {
   const bucket = state.domain[domain]
   if (!bucket) return
@@ -163,6 +216,19 @@ export function recordDomainEvent(domain, ok, errorMessage = null) {
     bucket.fail += 1
     bucket.lastError = String(errorMessage || "unknown").slice(0, 200)
   }
+}
+
+/** Travel Mode read latency and weather degradation. Carries no trip, user, or location data. */
+export function recordTravelModeRead({ ok, durationMs = 0, weatherAvailable = true }) {
+  const bucket = state.domain.travelMode
+  if (ok) {
+    bucket.ok += 1
+    bucket.lastOkAt = new Date().toISOString()
+    bucket.totalMs += Math.max(0, Math.round(durationMs))
+  } else {
+    bucket.fail += 1
+  }
+  if (!weatherAvailable) bucket.weatherUnavailable += 1
 }
 
 export function recordCacheHit() {

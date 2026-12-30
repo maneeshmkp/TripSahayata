@@ -25,6 +25,7 @@ const DESTINATION_AIRPORT_PATTERNS = [
   [/leh|ladakh/i, "IXL"],
   [/darjeeling|bagdogra/i, "IXB"],
   [/rishikesh|dehradun|corbett|ramnagar|jim corbett/i, "PGH"],
+  [/bhuntar|kullu/i, "KUU"],
   [/prayagraj|allahabad/i, "IXD"],
   [/madurai/i, "IXM"],
   [/tirupati/i, "TIR"],
@@ -56,7 +57,26 @@ function defaultOriginAirport() {
 }
 
 /** Ordered IATA codes to try when the primary airport has no flight inventory. */
+const AIRPORT_LABELS = {
+  AGR: "Agra",
+  BLR: "Bengaluru",
+  BOM: "Mumbai",
+  CCU: "Kolkata",
+  COK: "Kochi",
+  DEL: "Delhi",
+  GOI: "Goa",
+  IXB: "Bagdogra",
+  IXJ: "Jammu",
+  IXL: "Leh",
+  JAI: "Jaipur",
+  KUU: "Bhuntar",
+  MAA: "Chennai",
+  SXR: "Srinagar",
+}
+
+/** Towns that use a nearby airport. The town name is not itself an airport. */
 const DESTINATION_AIRPORT_CANDIDATES = [
+  [/manali|bhuntar|kullu/i, ["KUU"]],
   [/corbett|ramnagar|jim corbett|nainital|uttarakhand/i, ["PGH", "DED", "IXC", "DEL"]],
   [/srinagar|kashmir|gulmarg|pahalgam/i, ["SXR", "IXJ", "DEL"]],
   [/leh|ladakh/i, ["IXL", "DEL"]],
@@ -76,7 +96,8 @@ export function resolveDestinationAirportCandidates(destination) {
       return [...new Set(codes)]
     }
   }
-  return [resolveDestinationAirport(destination)]
+  const primary = resolveDestinationAirport(destination)
+  return primary ? [primary] : []
 }
 
 export function resolveDestinationAirport(destination) {
@@ -89,12 +110,16 @@ export function resolveDestinationAirport(destination) {
   const cityKey = primaryCity.toLowerCase()
   if (CITY_AIRPORT[cityKey]) return CITY_AIRPORT[cityKey]
 
-  return defaultOriginAirport()
+  return null
+}
+
+export function airportLabel(code) {
+  return AIRPORT_LABELS[String(code || "").toUpperCase()] || null
 }
 
 export function resolveOriginAirport(origin) {
   if (!origin) return defaultOriginAirport()
   const code = String(origin).trim().toUpperCase()
   if (/^[A-Z]{3}$/.test(code)) return code
-  return resolveDestinationAirport(origin)
+  return resolveDestinationAirport(origin) || defaultOriginAirport()
 }

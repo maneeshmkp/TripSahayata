@@ -53,9 +53,17 @@ export function documentTypeLabel(type) {
 }
 
 export function expiryBadgeClass(status) {
-  if (status === "expired") return "bg-red-50 text-red-800 border-red-200 dark:bg-red-950/40 dark:text-red-200 dark:border-red-900"
-  if (status === "expiring_soon") return "bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/40 dark:text-amber-200 dark:border-amber-900"
-  return "bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-200 dark:border-emerald-900"
+  if (status === "expired") return "bg-danger-soft text-destructive border-destructive/25"
+  if (status === "expiring_soon") return "bg-warning-soft text-warning border-warning/30"
+  return "bg-success-soft text-success border-success/25"
+}
+
+/** Badge tone plus wording, so expiry never relies on color alone. */
+export function expiryBadge(status, date) {
+  const when = formatDocDate(date)
+  if (status === "expired") return { tone: "danger", label: `Expired ${when}` }
+  if (status === "expiring_soon") return { tone: "warning", label: `Expires soon · ${when}` }
+  return { tone: "success", label: `Valid until ${when}` }
 }
 
 export function formatDocDate(d) {

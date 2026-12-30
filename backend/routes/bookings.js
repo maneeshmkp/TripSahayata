@@ -18,6 +18,8 @@ import {
   putBooking,
   removeBooking,
   convertToExpense,
+  postBookingOutcome,
+  postBookingDocument,
   getTripBookings,
   getTripBookingsTimeline,
   getTripBookingMarkers,
@@ -72,5 +74,23 @@ router.post("/", validateBookingCreate, handleValidation, idempotencyMiddleware,
 router.put("/:id", param("id").isMongoId(), validateBookingUpdate, handleValidation, idempotencyMiddleware, putBooking)
 router.delete("/:id", param("id").isMongoId(), handleValidation, removeBooking)
 router.post("/:id/convert-expense", param("id").isMongoId(), handleValidation, idempotencyMiddleware, convertToExpense)
+router.post(
+  "/:id/record-outcome",
+  param("id").isMongoId(),
+  body("actualBookingCost").optional({ nullable: true }).isFloat({ min: 0 }),
+  body("confirmationNumber").optional().isString().isLength({ max: 120 }),
+  body("markConfirmed").optional().isBoolean(),
+  body("cancel").optional().isBoolean(),
+  handleValidation,
+  idempotencyMiddleware,
+  postBookingOutcome,
+)
+router.post(
+  "/:id/documents",
+  param("id").isMongoId(),
+  body("documentId").isMongoId(),
+  handleValidation,
+  postBookingDocument,
+)
 
 export default router

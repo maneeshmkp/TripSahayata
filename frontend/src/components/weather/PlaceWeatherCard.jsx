@@ -96,18 +96,18 @@ export default function PlaceWeatherCard({
         <div className="min-w-0 flex-1">
           <div className="mb-1.5 flex flex-wrap items-center gap-2">
             {isLive ? (
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200">
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200">
                 <Radio className="h-3 w-3" />
                 Live now
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1 rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-sky-800 dark:bg-sky-950/50 dark:text-sky-200">
+              <span className="inline-flex items-center gap-1 rounded-full bg-sky-100 px-2 py-0.5 text-xs font-semibold text-sky-800 dark:bg-sky-950/50 dark:text-sky-200">
                 <CalendarClock className="h-3 w-3" />
                 Forecast
               </span>
             )}
             <span
-              className="inline-flex items-center gap-1 text-[11px] text-muted-foreground"
+              className="inline-flex items-center gap-1 text-xs text-muted-foreground"
               title="Live weather is observed now. Forecasts are estimates and can change."
             >
               <Info className="h-3 w-3 shrink-0" />
@@ -130,7 +130,7 @@ export default function PlaceWeatherCard({
           ) : null}
 
           {latitude != null && longitude != null ? (
-            <p className="mt-0.5 text-[11px] text-muted-foreground truncate">
+            <p className="mt-0.5 text-xs text-muted-foreground truncate">
               {isLive ? "Live at" : "Forecast at"} {Number(latitude).toFixed(4)}, {Number(longitude).toFixed(4)}
               {gridLocation ? ` · ${gridLocation}` : ""}
             </p>

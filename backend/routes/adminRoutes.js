@@ -46,8 +46,26 @@ import {
   getSecurityDashboard,
   listActiveSessionsAdmin,
 } from "../controllers/securityController.js"
+import {
+  adminListSubscriptions,
+  adminGetSubscription,
+} from "../controllers/subscriptions/subscriptionController.js"
+import { param, validationResult } from "express-validator"
 
 const router = Router()
+
+function handleValidation(req, res, next) {
+  const errors = validationResult(req)
+  if (!errors.isEmpty()) {
+    return res.status(400).json({
+      success: false,
+      code: "VALIDATION_ERROR",
+      message: "Validation failed",
+      details: errors.array(),
+    })
+  }
+  next()
+}
 
 router.use(protect, attachAuthContext, requireStaff)
 
@@ -90,5 +108,19 @@ router.get("/usage/me", getMyTenantUsage)
 router.get("/settings", requireRole(ROLES.SUPER_ADMIN), requirePermission(PERMISSIONS.SUPER_SETTINGS), getSettings)
 router.put("/settings", requireRole(ROLES.SUPER_ADMIN), requirePermission(PERMISSIONS.SUPER_SETTINGS), updateSettings)
 router.get("/api-keys", requireRole(ROLES.SUPER_ADMIN), requirePermission(PERMISSIONS.SUPER_API_KEYS), getApiKeysMeta)
+
+/** Subscriptions — Admin & Super Admin only (not support/moderator) */
+router.get(
+  "/subscriptions",
+  requireRole(ROLES.ADMIN, ROLES.SUPER_ADMIN),
+  adminListSubscriptions,
+)
+router.get(
+  "/subscriptions/:id",
+  requireRole(ROLES.ADMIN, ROLES.SUPER_ADMIN),
+  param("id").isMongoId(),
+  handleValidation,
+  adminGetSubscription,
+)
 
 export default router

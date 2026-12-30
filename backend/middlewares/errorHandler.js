@@ -29,13 +29,36 @@ function classify(err) {
   if (
     err.name === "JsonWebTokenError" ||
     err.name === "TokenExpiredError" ||
-    err.statusCode === 401 ||
-    err.code === "AUTHENTICATION_ERROR"
+    err.code === "AUTHENTICATION_ERROR" ||
+    err.code === "UNAUTHORIZED" ||
+    err.code === "TOKEN_EXPIRED" ||
+    err.code === "INVALID_JWT" ||
+    err.code === "INVALID_TOKEN" ||
+    err.code === "INVALID_TOKEN_TYPE" ||
+    err.code === "SESSION_REVOKED" ||
+    err.code === "NO_TOKEN"
   ) {
     return {
       statusCode: 401,
       code: ErrorCodes.AUTHENTICATION_ERROR,
       message: err.message || "Authentication failed",
+    }
+  }
+
+  // Upstream SDKs (e.g. Razorpay) often set statusCode=401 for *their* auth failures.
+  // Never treat those as TravelPlan session expiry.
+  if (err.statusCode === 401 && err.code && err.code !== "AUTHENTICATION_ERROR") {
+    return {
+      statusCode: 502,
+      code: err.code || ErrorCodes.THIRD_PARTY_API_ERROR,
+      message: err.message || "Upstream service error",
+    }
+  }
+  if (err.statusCode === 401 && !err.code) {
+    return {
+      statusCode: 502,
+      code: ErrorCodes.THIRD_PARTY_API_ERROR,
+      message: err.message || "Upstream service error",
     }
   }
 

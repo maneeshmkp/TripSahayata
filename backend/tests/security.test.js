@@ -13,7 +13,7 @@ process.env.JWT_SECRET = process.env.JWT_SECRET || "test-security-secret-key-32c
 describe("Token security", () => {
   it("signs short-lived access tokens with typ=access", () => {
     const user = {
-      _id: "507f1f77bcf86cd799439011",
+      _id: "507f1f77bcf86cd799439011", 
       role: ROLES.USER,
       email: "u@example.com",
     }

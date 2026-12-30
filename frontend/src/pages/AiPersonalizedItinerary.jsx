@@ -1,9 +1,9 @@
 "use client"
+import { useFx } from "../context/FxContext"
 
 import { useState } from "react"
 import { useNavigate } from "react-router-dom"
 import {
-  ArrowLeft,
   Sparkles,
   Loader2,
   MapPin,
@@ -17,21 +17,19 @@ import { aiAPI, itineraryAPI } from "../services/api"
 import { useToast } from "../hooks/useToast"
 import Toast from "../components/Toast"
 import { ITINERARY_TAG_OPTIONS } from "../constants/itineraryTags"
-import { formatMoney } from "../utils/budgetCalculations"
 import { maybeAutoDownloadTrip } from "../offline/tripDownload"
+import { dayHeading, draftFromGenerated, tripLength } from "../utils/itineraryDuration"
+import {
+  DEFAULT_BUDGET_MAX,
+  DEFAULT_BUDGET_MIN,
+  budgetDraftFromInput,
+  commitBudgetDraft,
+  validateBudgetPair,
+} from "../utils/budgetDraft"
+import { PLANNER_INTERESTS, applyTravelMood, templateFormPatch } from "../utils/aiPlanner"
+import PlannerDiscovery from "../components/planner/PlannerDiscovery"
 
-const INTEREST_SUGGESTIONS = [
-  "temples",
-  "beaches",
-  "food & street eats",
-  "hiking",
-  "wildlife",
-  "museums",
-  "nightlife",
-  "shopping",
-  "photography",
-  "wellness",
-]
+const INTEREST_SUGGESTIONS = PLANNER_INTERESTS
 
 function toggleInterest(list, value) {
   const v = value.trim()
@@ -40,6 +38,7 @@ function toggleInterest(list, value) {
 }
 
 export default function AiPersonalizedItinerary() {
+  const { formatDisplay } = useFx()
   const navigate = useNavigate()
   const { toasts, showSuccess, showError, removeToast } = useToast()
 
@@ -50,11 +49,67 @@ export default function AiPersonalizedItinerary() {
 
   const [destination, setDestination] = useState("")
   const [numberOfNights, setNumberOfNights] = useState(3)
-  const [budgetMin, setBudgetMin] = useState(500)
-  const [budgetMax, setBudgetMax] = useState(1200)
+  const [budgetMin, setBudgetMin] = useState(DEFAULT_BUDGET_MIN)
+  const [budgetMax, setBudgetMax] = useState(DEFAULT_BUDGET_MAX)
+  const [budgetError, setBudgetError] = useState("")
   const [travelStyle, setTravelStyle] = useState("cultural")
   const [interests, setInterests] = useState(["temples", "food & street eats"])
   const [customInterest, setCustomInterest] = useState("")
+  const [moodId, setMoodId] = useState("")
+  const [selection, setSelection] = useState(null)
+
+  const duration = generated ? draftFromGenerated(generated) : null
+
+  function focusBrief() {
+    const form = document.getElementById("trip-brief")
+    if (!form) return
+    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+    form.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" })
+    document.getElementById("destination")?.focus()
+  }
+
+  function chooseMood(mood) {
+    if (moodId === mood.id) {
+      setMoodId("")
+      return
+    }
+    const next = applyTravelMood(
+      { destination, budgetMin, budgetMax, interests, numberOfNights, travelStyle },
+      mood,
+    )
+    setMoodId(mood.id)
+    setTravelStyle(next.travelStyle)
+    setInterests(next.interests)
+  }
+
+  function planDestination(place) {
+    setDestination(place.formDestination)
+    setSelection({ label: `${place.name}, ${place.country}`, nights: null, days: null })
+    focusBrief()
+  }
+
+  function customizeTemplate(idea) {
+    const patch = templateFormPatch(idea)
+    if (patch.destination) setDestination(patch.destination)
+    if (patch.numberOfNights) setNumberOfNights(patch.numberOfNights)
+    if (patch.travelStyle) setTravelStyle(patch.travelStyle)
+    if (patch.interests?.length) {
+      setInterests((prev) => {
+        const next = [...prev]
+        for (const interest of patch.interests) {
+          if (!next.includes(interest)) next.push(interest)
+        }
+        return next
+      })
+    }
+    const [name, country] = String(patch.destination).split(", ")
+    setSelection({
+      label: country ? `${name}, ${country}` : patch.destination,
+      nights: patch.numberOfNights,
+      days: patch.numberOfNights == null ? null : patch.numberOfNights + 1,
+    })
+    focusBrief()
+  }
 
   const addCustomInterest = () => {
     const v = customInterest.trim()
@@ -69,8 +124,15 @@ export default function AiPersonalizedItinerary() {
       showError("Select or add at least one interest")
       return
     }
-    if (budgetMax < budgetMin) {
-      showError("Budget max must be greater than or equal to min")
+    const budget = validateBudgetPair(budgetMin, budgetMax)
+    if (!budget.ok) {
+      setBudgetError(budget.message)
+      showError(budget.message)
+      return
+    }
+    setBudgetError("")
+    if (!tripLength(numberOfNights)) {
+      showError("Choose a whole number of nights from 1 to 14")
       return
     }
 
@@ -80,7 +142,7 @@ export default function AiPersonalizedItinerary() {
       const res = await aiAPI.generateItinerary({
         destination: destination.trim() || undefined,
         numberOfNights,
-        budget: { min: Number(budgetMin), max: Number(budgetMax), currency: "USD" },
+        budget: { min: budget.min, max: budget.max, currency: "USD" },
         travelStyle,
         interests,
       })
@@ -93,7 +155,7 @@ export default function AiPersonalizedItinerary() {
           ? "AI providers were busy or over quota—we generated a starter itinerary you can save and edit. Check API billing/quotas for full AI plans."
           : res.data?.demo
             ? "Demo itinerary generated. Verify GEMINI_API_KEY / OPENAI_API_KEY billing and quotas for full AI personalization."
-            : "Your personalized itinerary is ready!",
+            : "Draft itinerary ready. Review each stop before treating it as a plan.",
       )
     } catch (err) {
       showError(err?.response?.data?.message || err?.message || "Could not generate itinerary")
@@ -106,16 +168,17 @@ export default function AiPersonalizedItinerary() {
     if (!generated) return
     setSaving(true)
     try {
+      const draft = duration || draftFromGenerated(generated)
       const payload = {
         title: generated.title,
         destination: generated.destination,
-        numberOfNights: generated.numberOfNights,
+        numberOfNights: draft.numberOfNights,
         description: generated.description,
         budget: generated.budget,
         bestTimeToVisit: generated.bestTimeToVisit,
         highlights: generated.highlights || [],
         tags: generated.tags || [travelStyle],
-        days: (generated.days || []).map((day) => ({
+        days: draft.days.map((day) => ({
           dayNumber: day.dayNumber,
           dayLabel: day.dayLabel || "",
           hotel: day.hotel,
@@ -153,53 +216,47 @@ export default function AiPersonalizedItinerary() {
   }
 
   return (
-    <div className="form-page py-8">
+    <div className="min-h-[calc(100vh-4rem)] bg-[color:var(--tp-page)] py-8 pb-24">
       {toasts.map((toast) => (
         <Toast key={toast.id} type={toast.type} message={toast.message} onClose={() => removeToast(toast.id)} />
       ))}
 
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-        <button
-          type="button"
-          onClick={() => navigate(-1)}
-          className="flex items-center text-muted-foreground hover:text-foreground mb-4 transition-colors"
-        >
-          <ArrowLeft className="h-4 w-4 mr-2" />
-          Back
-        </button>
-
-        <div className="mb-8">
-          <h1 className="font-heading font-bold text-3xl text-foreground mb-2 flex items-center gap-2">
-            <Sparkles className="h-8 w-8 text-primary" />
-            AI Personalized Itinerary
-          </h1>
-          <p className="text-muted-foreground">
-            Tell us your budget, travel style, and interests — we&apos;ll build a full day-by-day plan.
-          </p>
-        </div>
-
-        <form onSubmit={handleGenerate} className="form-card space-y-6 mb-8">
-          <h2 className="font-heading font-semibold text-xl text-foreground">Your preferences</h2>
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+        <PlannerDiscovery moodId={moodId} onMood={chooseMood} onPlanDestination={planDestination} onCustomize={customizeTemplate} />
+        <div className={`mt-12 grid items-start gap-6 sm:mt-16 lg:mt-20 lg:gap-8 ${generated || generating ? "lg:grid-cols-2" : ""}`}>
+        <form id="trip-brief" onSubmit={handleGenerate} className="min-w-0 scroll-mt-24 rounded-3xl border border-[color:var(--tp-border)] bg-[color:var(--tp-surface)] p-6 sm:p-8 space-y-6 shadow-[var(--tp-shadow-subtle)]">
+          <h2 className="tp-h3">Trip brief</h2>
+          {selection ? (
+            <p className="text-sm text-muted-foreground">
+              Selected: {selection.label}
+              {selection.nights ? ` · ${selection.nights} nights · ${selection.days} days` : ""}
+            </p>
+          ) : null}
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             <div className="space-y-1">
-              <label className="form-label">Destination (optional)</label>
+              <label className="form-label" htmlFor="destination">Destination (optional)</label>
               <input
+                id="destination"
                 type="text"
                 value={destination}
-                onChange={(e) => setDestination(e.target.value)}
+                onChange={(e) => {
+                  setDestination(e.target.value)
+                  setSelection(null)
+                }}
                 className="form-input"
                 placeholder="e.g. Kerala, India — or leave blank to let AI choose"
               />
             </div>
             <div className="space-y-1">
-              <label className="form-label">Nights</label>
+              <label className="form-label" htmlFor="nights">Nights</label>
               <select
+                id="nights"
                 value={numberOfNights}
                 onChange={(e) => setNumberOfNights(Number(e.target.value))}
                 className="form-select"
               >
-                {[2, 3, 4, 5, 7, 10, 14].map((n) => (
+                {[1, 2, 3, 4, 5, 7, 10, 14].map((n) => (
                   <option key={n} value={n}>
                     {n} nights
                   </option>
@@ -210,35 +267,59 @@ export default function AiPersonalizedItinerary() {
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             <div className="space-y-1">
-              <label className="form-label flex items-center gap-1">
+              <label className="form-label flex items-center gap-1" htmlFor="budget-min">
                 <Wallet className="h-4 w-4" />
                 Budget min (USD)
               </label>
               <input
-                type="number"
-                min={0}
-                required
+                id="budget-min"
+                type="text"
+                inputMode="numeric"
+                autoComplete="off"
                 value={budgetMin}
-                onChange={(e) => setBudgetMin(Number(e.target.value))}
+                onChange={(e) => {
+                  const next = budgetDraftFromInput(e.target.value)
+                  if (next == null) return
+                  setBudgetMin(next)
+                  setBudgetError("")
+                }}
+                onBlur={() => setBudgetMin((current) => commitBudgetDraft(current))}
                 className="form-input"
+                aria-invalid={Boolean(budgetError)}
+                aria-describedby={budgetError ? "budget-error" : undefined}
               />
             </div>
             <div className="space-y-1">
-              <label className="form-label">Budget max (USD)</label>
+              <label className="form-label" htmlFor="budget-max">Budget max (USD)</label>
               <input
-                type="number"
-                min={0}
-                required
+                id="budget-max"
+                type="text"
+                inputMode="numeric"
+                autoComplete="off"
                 value={budgetMax}
-                onChange={(e) => setBudgetMax(Number(e.target.value))}
+                onChange={(e) => {
+                  const next = budgetDraftFromInput(e.target.value)
+                  if (next == null) return
+                  setBudgetMax(next)
+                  setBudgetError("")
+                }}
+                onBlur={() => setBudgetMax((current) => commitBudgetDraft(current))}
                 className="form-input"
+                aria-invalid={Boolean(budgetError)}
+                aria-describedby={budgetError ? "budget-error" : undefined}
               />
             </div>
+            {budgetError ? (
+              <p id="budget-error" className="md:col-span-2 text-sm text-red-700" role="alert">
+                {budgetError}
+              </p>
+            ) : null}
           </div>
 
           <div className="space-y-1">
-            <label className="form-label">Travel style</label>
+            <label className="form-label" htmlFor="travel-style">Travel style</label>
             <select
+              id="travel-style"
               value={travelStyle}
               onChange={(e) => setTravelStyle(e.target.value)}
               className="form-select"
@@ -261,8 +342,9 @@ export default function AiPersonalizedItinerary() {
                   <button
                     key={item}
                     type="button"
+                    aria-pressed={active}
                     onClick={() => setInterests((prev) => toggleInterest(prev, item))}
-                    className={`px-3 py-1.5 rounded-full text-sm border transition-colors ${
+                    className={`min-h-11 px-3 py-1.5 rounded-full text-sm border focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--tp-blue)] focus-visible:ring-offset-2 motion-safe:transition-colors ${
                       active
                         ? "bg-primary text-primary-foreground border-primary"
                         : "bg-card border-border text-foreground hover:bg-muted"
@@ -299,18 +381,28 @@ export default function AiPersonalizedItinerary() {
           <button
             type="submit"
             disabled={generating}
-            className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-lg bg-primary text-primary-foreground font-semibold hover:bg-primary/90 disabled:opacity-60"
+            className="w-full inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-primary px-4 py-3 font-semibold text-[#062810] hover:bg-[color:var(--tp-blue-hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--tp-blue)] focus-visible:ring-offset-2 disabled:opacity-60"
           >
             {generating ? <Loader2 className="h-5 w-5 animate-spin" /> : <Sparkles className="h-5 w-5" />}
             Generate itinerary
           </button>
         </form>
 
+        {generating ? (
+          <div className="min-w-0 rounded-3xl border border-[color:var(--tp-border)] bg-[color:var(--tp-surface)] p-8 shadow-[var(--tp-shadow-subtle)]" role="status">
+            <p className="inline-flex items-center gap-2 font-semibold text-[color:var(--tp-navy)]">
+              <Loader2 className="h-5 w-5 animate-spin text-primary" />
+              Building your itinerary…
+            </p>
+            <p className="mt-2 text-sm text-muted-foreground">This keeps the {numberOfNights} nights you selected, which is {numberOfNights + 1} days.</p>
+          </div>
+        ) : null}
+
         {generated ? (
-          <div className="space-y-6">
+          <div className="min-w-0 space-y-6">
             {demo ? (
-              <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-100">
-                Demo mode — add GEMINI_API_KEY or OPENAI_API_KEY in backend/.env for fully tailored AI plans.
+              <p className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-100">
+                Template outline, not an AI-generated or verified itinerary. The travel model was unavailable, so these stops are suggestions to verify.
               </p>
             ) : null}
 
@@ -324,13 +416,15 @@ export default function AiPersonalizedItinerary() {
                   </span>
                   <span className="inline-flex items-center gap-1">
                     <Calendar className="h-4 w-4 text-primary" />
-                    {generated.numberOfNights} nights · {generated.totalDays || generated.days?.length} days
+                    {duration.numberOfNights} nights · {duration.totalDays} days
                   </span>
                   {generated.budget ? (
                     <span className="inline-flex items-center gap-1">
                       <Wallet className="h-4 w-4 text-primary" />
-                      {formatMoney(generated.budget.min, generated.budget.currency)} –{" "}
-                      {formatMoney(generated.budget.max, generated.budget.currency)}
+                      Budget estimate{" "}
+                      {formatDisplay(generated.budget.min, generated.budget.currency).label} –{" "}
+                      {formatDisplay(generated.budget.max, generated.budget.currency).label}
+                      {" "}(not a live price)
                     </span>
                   ) : null}
                 </div>
@@ -365,14 +459,19 @@ export default function AiPersonalizedItinerary() {
 
             <div className="space-y-4">
               <h3 className="font-heading font-semibold text-xl text-foreground">Day-by-day plan</h3>
-              {(generated.days || []).map((day) => (
+              <p className="text-sm text-muted-foreground">
+                Hotel names, times, and costs here are suggestions to verify. Opening hours, ticket prices, travel times, and availability are not confirmed. A live price appears only when a booking provider returns one.
+              </p>
+              {(generated.days || []).map((day) => {
+                const heading = dayHeading(day)
+                return (
                 <div key={day.dayNumber} className="form-card space-y-3">
                   <h4 className="font-semibold text-lg text-foreground flex items-center gap-2">
                     <Calendar className="h-4 w-4 text-primary" />
-                    Day {day.dayNumber}
-                    {day.dayLabel ? <span className="font-normal text-muted-foreground">— {day.dayLabel}</span> : null}
+                    Day {heading.number}
+                    {heading.label ? <span className="font-normal text-muted-foreground">— {heading.label}</span> : null}
                   </h4>
-                  {day.hotel ? (
+                  {day.hotel?.name ? (
                     <div className="flex items-start gap-2 text-sm text-muted-foreground">
                       <Hotel className="h-4 w-4 mt-0.5 text-primary shrink-0" />
                       <span>
@@ -397,7 +496,8 @@ export default function AiPersonalizedItinerary() {
                     ))}
                   </ul>
                 </div>
-              ))}
+                )
+              })}
             </div>
 
             <div className="flex flex-col sm:flex-row gap-3">
@@ -405,7 +505,7 @@ export default function AiPersonalizedItinerary() {
                 type="button"
                 onClick={handleSave}
                 disabled={saving}
-                className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-3 rounded-lg bg-primary text-primary-foreground font-semibold hover:bg-primary/90 disabled:opacity-60"
+                className="flex-1 inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-primary px-4 py-3 font-semibold text-[#062810] hover:bg-[color:var(--tp-blue-hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--tp-blue)] focus-visible:ring-offset-2 disabled:opacity-60"
               >
                 {saving ? <Loader2 className="h-5 w-5 animate-spin" /> : <Save className="h-5 w-5" />}
                 Save itinerary
@@ -413,13 +513,19 @@ export default function AiPersonalizedItinerary() {
               <button
                 type="button"
                 onClick={() => navigate("/create", { state: { prefilled: generated } })}
-                className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-3 rounded-lg border border-border bg-card font-semibold hover:bg-muted/50"
+                className="flex-1 inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-[color:var(--tp-border)] bg-card px-4 py-3 font-semibold text-[color:var(--tp-navy)] hover:bg-muted/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--tp-blue)] focus-visible:ring-offset-2"
               >
                 Edit manually
               </button>
             </div>
           </div>
         ) : null}
+        </div>
+
+        <section className="mt-12 sm:mt-16 lg:mt-20" aria-labelledby="planner-notes">
+          <h2 id="planner-notes" className="font-heading text-xl font-semibold text-[color:var(--tp-navy)]">Before you travel</h2>
+          <p className="mt-2 max-w-2xl text-sm text-muted-foreground">These outlines do not confirm visas, weather, opening hours, or prices. Check an official source for the destination before you go.</p>
+        </section>
       </div>
     </div>
   )

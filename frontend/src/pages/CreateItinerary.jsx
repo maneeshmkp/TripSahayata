@@ -1,4 +1,5 @@
 "use client"
+import { useFx } from "../context/FxContext"
 
 import { useState, useMemo, useEffect } from "react"
 import { useNavigate, useLocation } from "react-router-dom"
@@ -7,21 +8,19 @@ import { itineraryAPI, aiAPI } from "../services/api"
 import { useToast } from "../hooks/useToast"
 import Toast from "../components/Toast"
 import { ITINERARY_TAG_OPTIONS } from "../constants/itineraryTags"
-import { computeFormBudgetInsight, formatMoney, normalizeCost } from "../utils/budgetCalculations"
-import { DEFAULT_CURRENCY, currencySymbol } from "../constants/currencies"
+import { computeFormBudgetInsight, normalizeCost } from "../utils/budgetCalculations"
+import { DEFAULT_CURRENCY, currencySymbol, isValidCurrency } from "../constants/currencies"
 import CurrencySelect from "../components/common/CurrencySelect"
 import ItineraryMap from "../components/ItineraryMap"
 import { maybeAutoDownloadTrip } from "../offline/tripDownload"
+import { takeCreatePrefill } from "../utils/tripPlanning"
+import { addItineraryDay, applyItineraryLengthChange, blankItineraryDays, removeItineraryDay, tripLength } from "../utils/itineraryDuration"
+import { parseOptionalCoord, buildItineraryCreatePayload } from "../utils/createItinerarySubmit"
+import { itineraryRequestErrorMessage } from "../utils/itineraryRequestError"
+import { useDisplayPreferences } from "../context/DisplayPreferencesContext"
 
 function manualHighlightsEmpty(highlights) {
   return !highlights?.some((h) => String(h).trim())
-}
-
-function parseOptionalCoord(value, min, max) {
-  if (value === "" || value === undefined || value === null) return undefined
-  const n = Number(value)
-  if (!Number.isFinite(n) || n < min || n > max) return undefined
-  return n
 }
 
 function buildItineraryAiPayload(formData) {
@@ -81,9 +80,11 @@ function localFallbackHighlights(formData) {
 }
 
 const CreateItinerary = () => {
+  const { formatDisplay } = useFx()
   const navigate = useNavigate()
   const location = useLocation()
   const { toasts, showSuccess, showError, removeToast } = useToast()
+  const { preferences } = useDisplayPreferences()
   const [loading, setLoading] = useState(false)
   /** null | 'enrich' | number (dayIndex) for suggest-day */
   const [aiBusy, setAiBusy] = useState(null)
@@ -95,7 +96,7 @@ const CreateItinerary = () => {
     budget: {
       min: "",
       max: "",
-      currency: DEFAULT_CURRENCY,
+      currency: isValidCurrency(preferences.currency) ? preferences.currency : DEFAULT_CURRENCY,
     },
     bestTimeToVisit: "",
     highlights: [""],
@@ -107,7 +108,6 @@ const CreateItinerary = () => {
         hotel: {
           name: "",
           location: "",
-          rating: 4,
           checkIn: "",
           checkOut: "",
         },
@@ -136,45 +136,60 @@ const CreateItinerary = () => {
   const budgetLive = useMemo(() => computeFormBudgetInsight(formData), [formData])
 
   useEffect(() => {
-    const prefilled = location.state?.prefilled
+    const prefilled = location.state?.prefilled || takeCreatePrefill()
     if (!prefilled) return
-    setFormData({
-      title: prefilled.title || "",
-      destination: prefilled.destination || "",
-      numberOfNights: prefilled.numberOfNights || 3,
-      description: prefilled.description || "",
-      budget: {
-        min: prefilled.budget?.min ?? "",
-        max: prefilled.budget?.max ?? "",
-        currency: prefilled.budget?.currency || DEFAULT_CURRENCY,
-      },
-      bestTimeToVisit: prefilled.bestTimeToVisit || "",
-      highlights: prefilled.highlights?.length ? prefilled.highlights : [""],
-      tags: prefilled.tags || [],
-      days: (prefilled.days || []).map((day) => ({
-        dayNumber: day.dayNumber,
-        dayLabel: day.dayLabel || "",
-        hotel: {
-          name: day.hotel?.name || "",
-          location: day.hotel?.location || "",
-          rating: day.hotel?.rating ?? 4,
-          checkIn: day.hotel?.checkIn || "",
-          checkOut: day.hotel?.checkOut || "",
-        },
-        transfers: day.transfers || [],
-        activities: (day.activities || []).map((a) => ({
-          name: a.name || "",
-          description: a.description || "",
-          time: a.time || "",
-          location: a.location || "",
-          category: a.category || "sightseeing",
-          duration: a.duration || "2-3 hours",
-          cost: a.cost ?? "",
-          latitude: "",
-          longitude: "",
-        })),
-        meals: day.meals || [],
-      })),
+    setFormData((prev) => {
+      const selectedLength = tripLength(prefilled.numberOfNights)
+      const nights = selectedLength?.nights || prev.numberOfNights || 3
+      const next = {
+        ...prev,
+        title: prefilled.title || prev.title,
+        destination: prefilled.destination || prev.destination,
+        numberOfNights: nights,
+        description: prefilled.description ?? prev.description,
+        budget: prefilled.budget
+          ? {
+              min: prefilled.budget?.min ?? "",
+              max: prefilled.budget?.max ?? "",
+              currency: prefilled.budget?.currency || prev.budget.currency || DEFAULT_CURRENCY,
+            }
+          : prev.budget,
+        bestTimeToVisit: prefilled.bestTimeToVisit ?? prev.bestTimeToVisit,
+        highlights: prefilled.highlights?.length ? prefilled.highlights : prev.highlights,
+        tags: prefilled.tags || prev.tags,
+      }
+      if (!prefilled.days?.length && selectedLength) {
+        next.days = blankItineraryDays(selectedLength.days)
+      }
+      if (prefilled.days?.length) {
+        next.days = prefilled.days.map((day) => ({
+          dayNumber: day.dayNumber,
+          dayLabel: day.dayLabel || "",
+          hotel: {
+            name: day.hotel?.name || "",
+            location: day.hotel?.location || "",
+            ...(day.hotel?.discovery?.sourceId && day.hotel?.rating != null && day.hotel.rating !== ""
+              ? { rating: day.hotel.rating, discovery: day.hotel.discovery }
+              : {}),
+            checkIn: day.hotel?.checkIn || "",
+            checkOut: day.hotel?.checkOut || "",
+          },
+          transfers: day.transfers || [],
+          activities: (day.activities || []).map((a) => ({
+            name: a.name || "",
+            description: a.description || "",
+            time: a.time || "",
+            location: a.location || "",
+            category: a.category || "sightseeing",
+            duration: a.duration || "2-3 hours",
+            cost: a.cost ?? "",
+            latitude: "",
+            longitude: "",
+          })),
+          meals: day.meals || [],
+        }))
+      }
+      return next
     })
     navigate("/create", { replace: true, state: {} })
   }, [location.state, navigate])
@@ -298,55 +313,11 @@ const CreateItinerary = () => {
   }
 
   const addDay = () => {
-    const newDayNumber = formData.days.length + 1
-    setFormData((prev) => ({
-      ...prev,
-      numberOfNights: prev.numberOfNights + 1,
-      days: [
-        ...prev.days,
-        {
-          dayNumber: newDayNumber,
-          dayLabel: "",
-          hotel: {
-            name: "",
-            location: "",
-            rating: 4,
-            checkIn: "",
-            checkOut: "",
-          },
-          transfers: [],
-          activities: [
-            {
-              name: "",
-              description: "",
-              time: "",
-              location: "",
-              category: "sightseeing",
-              duration: "2-3 hours",
-              cost: "",
-              latitude: "",
-              longitude: "",
-            },
-          ],
-          meals: [],
-        },
-      ],
-    }))
+    setFormData((prev) => applyItineraryLengthChange(prev, addItineraryDay(prev)))
   }
 
   const removeDay = (dayIndex) => {
-    if (formData.days.length > 1) {
-      const newDays = formData.days.filter((_, i) => i !== dayIndex)
-      // Renumber days
-      newDays.forEach((day, index) => {
-        day.dayNumber = index + 1
-      })
-      setFormData((prev) => ({
-        ...prev,
-        numberOfNights: prev.numberOfNights - 1,
-        days: newDays,
-      }))
-    }
+    setFormData((prev) => applyItineraryLengthChange(prev, removeItineraryDay(prev, dayIndex)))
   }
 
   const handleSubmit = async (e) => {
@@ -377,8 +348,6 @@ const CreateItinerary = () => {
         }
       }
 
-      const totalDays = formData.days.length
-
       let finalHighlights = formData.highlights.filter((h) => h.trim() !== "")
       if (finalHighlights.length === 0) {
         try {
@@ -394,29 +363,7 @@ const CreateItinerary = () => {
         }
       }
 
-      const cleanedData = {
-        ...formData,
-        totalDays,
-        highlights: finalHighlights,
-        budget: {
-          min: Number(formData.budget.min) || undefined,
-          max: Number(formData.budget.max) || undefined,
-          currency: formData.budget.currency,
-        },
-        days: formData.days.map((d) => ({
-          ...d,
-          activities: d.activities.map((a) => {
-            const la = parseOptionalCoord(a.latitude, -90, 90)
-            const lo = parseOptionalCoord(a.longitude, -180, 180)
-            const act = { ...a, cost: normalizeCost(a.cost) }
-            if (la !== undefined) act.latitude = la
-            else delete act.latitude
-            if (lo !== undefined) act.longitude = lo
-            else delete act.longitude
-            return act
-          }),
-        })),
-      }
+      const cleanedData = buildItineraryCreatePayload(formData, finalHighlights)
 
       const response = await itineraryAPI.create(cleanedData)
       const newId = response.data?.data?._id
@@ -428,9 +375,7 @@ const CreateItinerary = () => {
         navigate(`/itineraries/${response.data.data._id}`)
       }, 1500)
     } catch (error) {
-      console.error("Error creating itinerary:", error)
-      const errorMessage = error.response?.data?.error || "Failed to create itinerary. Please try again."
-      showError(errorMessage)
+      showError(itineraryRequestErrorMessage(error, "Failed to create itinerary. Please try again."))
     } finally {
       setLoading(false)
     }
@@ -710,18 +655,18 @@ const CreateItinerary = () => {
               <div className="flex items-start gap-3">
                 <Wallet className="h-5 w-5 text-primary shrink-0 mt-0.5" />
                 <div className="flex-1 space-y-2 text-left">
-                  <h3 className="font-heading text-sm font-semibold text-foreground">Activity cost estimate (live)</h3>
+                  <h3 className="font-heading text-sm font-semibold text-foreground">Activity cost estimate</h3>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
                     <div>
                       <p className="text-muted-foreground text-xs uppercase tracking-wide">Total trip (activities)</p>
                       <p className="text-lg font-bold text-foreground">
-                        {formatMoney(budgetLive.totalBudget, budgetLive.currency)}
+                        {formatDisplay(budgetLive.totalBudget, budgetLive.currency).label}
                       </p>
                     </div>
                     <div>
                       <p className="text-muted-foreground text-xs uppercase tracking-wide">Average / day</p>
                       <p className="text-lg font-bold text-foreground">
-                        {formatMoney(budgetLive.costPerDay, budgetLive.currency)}
+                        {formatDisplay(budgetLive.costPerDay, budgetLive.currency).label}
                       </p>
                     </div>
                   </div>
@@ -730,7 +675,7 @@ const CreateItinerary = () => {
                     budgetLive.totalBudget > Number(formData.budget.max) && (
                       <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
                         Estimated activity total exceeds your planned budget max (
-                        {formatMoney(Number(formData.budget.max), budgetLive.currency)}). Adjust costs or planned
+                        {formatDisplay(Number(formData.budget.max), budgetLive.currency).label}). Adjust costs or planned
                         range.
                       </p>
                     )}

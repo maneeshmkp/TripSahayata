@@ -261,10 +261,10 @@ travel-itinerary-system/
 ### Backend
 
 ```bash
-cd backend
+   cd backend
 cp .env.example .env          # or use env/backend.development.example.env
 # Edit MONGO_URI, JWT_SECRET, REDIS_URL, and provider keys
-npm install
+   npm install
 npm run dev                   # default http://localhost:5000
 ```
 
@@ -274,7 +274,7 @@ API docs: `http://localhost:5000/docs`
 ### Frontend
 
 ```bash
-cd frontend
+   cd frontend
 cp .env.example .env          # optional maps / API overrides
 npm install
 npm run dev                   # Vite → http://localhost:3000 (proxies /api)
@@ -283,8 +283,8 @@ npm run dev                   # Vite → http://localhost:3000 (proxies /api)
 From the repo root you can also run both processes:
 
 ```bash
-npm install
-npm run dev
+   npm install
+   npm run dev
 ```
 
 ### Docker
@@ -484,7 +484,7 @@ One-command local/staging stack (frontend nginx, backend, MongoDB, Redis). See [
 3. Set `STORAGE_PROVIDER=s3` and AWS credentials  
 4. Keep `DOCUMENT_SIGNING_SECRET` strong for app-level download tokens  
 
-More detail: [DEPLOYMENT.md](./DEPLOYMENT.md), [DOCUMENTS.md](./DOCUMENTS.md).
+More detail: [DEPLOYMENT.md](./DEPLOYMENT.md), [DOCUMENTS.md](./DOCUMENTS.md). Guide-index provisioning and rollback: [backend/knowledge/CORPUS.md](./backend/knowledge/CORPUS.md).
 
 ---
 
@@ -594,7 +594,7 @@ Typical quality gate: **format → lint → unit tests → build → (optional) 
 
 Contributions that keep business logic intact and improve security, docs, tests, or DX are welcome.
 
-1. Fork the repository  
+1. Fork the repository
 2. Create a feature branch (`git checkout -b feature/your-topic`)  
 3. Ensure `npm run lint` and relevant tests pass  
 4. Open a pull request with a clear summary and test plan  
