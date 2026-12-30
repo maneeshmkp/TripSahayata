@@ -1,4 +1,4 @@
-# TravelPlan
+# TripSahayata
 
 **Production-grade AI Travel Management Platform**
 
